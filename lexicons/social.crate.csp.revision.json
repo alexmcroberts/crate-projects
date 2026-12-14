@@ -1,0 +1,94 @@
+{
+  "lexicon": 1,
+  "id": "social.crate.csp.revision",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["craft_id", "revision_digest", "assets"],
+        "properties": {
+          "craft_id": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 64
+          },
+          "revision_digest": {
+            "type": "string",
+            "minLength": 71,
+            "maxLength": 71,
+            "description": "SHA-256 digest of craft_manifest.json (sha256:<64-hex>)."
+          },
+          "manifest_json": {
+            "type": "string",
+            "description": "Exact canonical craft_manifest.json UTF-8 string when stored inline."
+          },
+          "manifest_blob": {
+            "type": "blob",
+            "accept": ["application/json", "application/octet-stream"],
+            "maxSize": 65536,
+            "description": "AT Protocol Space blob carrying craft_manifest.json bytes."
+          },
+          "document": {
+            "type": "string",
+            "description": "Exact CRAFT.md UTF-8 string when stored inline."
+          },
+          "document_blob": {
+            "type": "blob",
+            "accept": ["text/markdown", "text/plain", "application/octet-stream"],
+            "maxSize": 1048576,
+            "description": "AT Protocol Space blob carrying exact CRAFT.md bytes when exceeding inline record size budget."
+          },
+          "assets": {
+            "type": "array",
+            "maxLength": 256,
+            "items": {
+              "type": "ref",
+              "ref": "#assetEntry"
+            }
+          }
+        }
+      }
+    },
+    "assetEntry": {
+      "type": "object",
+      "required": ["path", "size", "sha256", "media_type"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777216
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 71,
+          "maxLength": 71
+        },
+        "media_type": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 255
+        },
+        "executable": {
+          "type": "boolean"
+        },
+        "inline_base64": {
+          "type": "string",
+          "description": "Standard base64 payload for small inline assets."
+        },
+        "blob": {
+          "type": "blob",
+          "accept": ["*/*"],
+          "maxSize": 16777216,
+          "description": "AT Protocol Space blob reference for assets stored out-of-line."
+        }
+      }
+    }
+  }
+}

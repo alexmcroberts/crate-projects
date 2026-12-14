@@ -1,0 +1,16 @@
+{
+  "lexicon": 1,
+  "id": "social.crate.csp.storeSpace",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "any",
+      "title": "Craft Sharing Protocol (CSP 0.19.0) Store Space",
+      "collections": [
+        "social.crate.csp.storeMeta",
+        "social.crate.csp.revision",
+        "social.crate.csp.event"
+      ]
+    }
+  }
+}

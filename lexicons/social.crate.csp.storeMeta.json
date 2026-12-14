@@ -1,0 +1,72 @@
+{
+  "lexicon": 1,
+  "id": "social.crate.csp.storeMeta",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "description": "Authority-owned store metadata. The initial record is keyed self. Updates atomically create successive versions v1, v2, and so on; prior versions are not overwritten.",
+      "record": {
+        "type": "object",
+        "required": ["csp_spec", "uri", "name", "metadata_digest"],
+        "properties": {
+          "csp_spec": {
+            "type": "string",
+            "const": "0.19.0",
+            "description": "CSP binding specification version."
+          },
+          "uri": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Canonical StoreUri (csp+at-space://<authority_did>/<skey>)."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "curator": {
+            "type": "ref",
+            "ref": "#curator"
+          },
+          "tags": {
+            "type": "array",
+            "maxLength": 32,
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "extensions": {
+            "type": "unknown",
+            "description": "Validated CSP store metadata extensions map."
+          },
+          "metadata_digest": {
+            "type": "string",
+            "minLength": 71,
+            "maxLength": 71,
+            "description": "SHA-256 RFC 8785 digest of canonical csp_store.json (sha256:<64-hex>)."
+          },
+          "initial_audience": {
+            "type": "string",
+            "enum": ["personal", "shared", "public"],
+            "description": "Optional creation-time audience hint used when a shared store has not yet enrolled external members."
+          }
+        }
+      }
+    },
+    "curator": {
+      "type": "object",
+      "required": ["uri"],
+      "properties": {
+        "uri": { "type": "string", "maxLength": 512 },
+        "name": { "type": "string", "maxLength": 256 }
+      }
+    }
+  }
+}

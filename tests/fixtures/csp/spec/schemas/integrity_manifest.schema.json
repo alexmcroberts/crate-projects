@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CSP Integrity Manifest",
+  "description": "Shared integrity records and path rules for Craft revisions.",
+  "$defs": {
+    "SpecVersion": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Version of the CSP specification that defines this metadata."
+    },
+    "Digest": {
+      "type": "string",
+      "minLength": 71,
+      "maxLength": 71,
+      "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])",
+      "description": "SHA-256 of the exact integrity manifest bytes; no canonicalization."
+    },
+    "FilePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!\\.)(?!(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9¹²³]|[Ll][Pp][Tt][1-9¹²³]) *(?:\\.|/|(?![\\s\\S])))(?![^/]*[. ](?:/|(?![\\s\\S])))[^/\\\\<>:\"|?*\\x00-\\x1f\\x7f-\\x9f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060\\u2066-\\u2069\\ud800-\\udfff\\ufeff]{1,255}(?:/(?!\\.)(?!(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9¹²³]|[Ll][Pp][Tt][1-9¹²³]) *(?:\\.|/|(?![\\s\\S])))(?![^/]*[. ](?:/|(?![\\s\\S])))[^/\\\\<>:\"|?*\\x00-\\x1f\\x7f-\\x9f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060\\u2066-\\u2069\\ud800-\\udfff\\ufeff]{1,255})*(?![\\s\\S])",
+      "description": "Portable POSIX path relative to the revision root. No dot-prefixed segments, Windows reserved device names or characters, trailing dots or spaces, controls, or invisible direction and format controls. NFC normalization, at most 255 UTF-8 bytes per segment and 1024 per path, case-fold uniqueness, reserved paths, and file/directory collisions require semantic validation.",
+      "maxLength": 1024
+    },
+    "MediaType": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}(?![\\s\\S])",
+      "not": {
+        "pattern": "\\s"
+      },
+      "description": "RFC 6838 type/subtype restricted names, without parameters. A declaration is not proof of safety."
+    },
+    "FileEntry": {
+      "title": "FileEntry",
+      "type": "object",
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+          "description": "SHA-256 of the exact file bytes, without a sha256: prefix."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777216,
+          "description": "Exact byte length. Combined listed file lengths MUST NOT exceed 33554432 bytes."
+        },
+        "media_type": {
+          "$ref": "#/$defs/MediaType",
+          "description": "Declared content type. Use application/octet-stream when unknown."
+        },
+        "executable": {
+          "type": "boolean",
+          "description": "Portable executable state, constrained by the resource profile."
+        }
+      },
+      "required": [
+        "sha256",
+        "size",
+        "media_type",
+        "executable"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

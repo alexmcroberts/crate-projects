@@ -1,0 +1,74 @@
+{
+  "lexicon": 1,
+  "id": "social.crate.csp.event",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["craft_id", "seq", "at", "by", "kind"],
+        "properties": {
+          "craft_id": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 64
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "at": {
+            "type": "string",
+            "format": "datetime",
+            "description": "CSP millisecond-precision UTC timestamp (YYYY-MM-DDTHH:MM:SS.mmmZ)."
+          },
+          "by": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 512,
+            "description": "CSP UserUri (atproto/<did>)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "publish",
+              "update",
+              "deprecate",
+              "undeprecate",
+              "revoke",
+              "unrevoke",
+              "delete_revision",
+              "delete_craft"
+            ]
+          },
+          "prev_index_digest": {
+            "type": "string",
+            "minLength": 71,
+            "maxLength": 71
+          },
+          "revision_digest": {
+            "type": "string",
+            "minLength": 71,
+            "maxLength": 71
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "replaced_by": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        }
+      }
+    }
+  }
+}

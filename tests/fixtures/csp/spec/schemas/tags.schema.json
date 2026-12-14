@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CSP Tags",
+  "description": "Shared topic tags for Craft metadata, catalogs, and stores. Values and order are preserved; equality is exact and case_sensitive.",
+  "type": "array",
+  "uniqueItems": true,
+  "items": {
+    "$ref": "#/$defs/Tag"
+  },
+  "$defs": {
+    "Tag": {
+      "title": "Tag",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50,
+      "pattern": "^[^\\x00-\\x20\\x7f-\\x9f\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ud800-\\udfff](?:[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\ud800-\\udfff]*[^\\x00-\\x20\\x7f-\\x9f\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ud800-\\udfff])?(?![\\s\\S])",
+      "description": "A Unicode topic string. Internal spaces, case, and punctuation are significant. Surrounding Unicode White_Space, C0/C1 controls, line/paragraph separators, and unpaired surrogates are forbidden."
+    }
+  }
+}

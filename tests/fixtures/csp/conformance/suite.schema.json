@@ -1,0 +1,602 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CSP conformance case format 1",
+  "type": "object",
+  "properties": {
+    "format_version": {
+      "const": 1
+    },
+    "spec_version": {
+      "const": "0.19.0"
+    },
+    "operation": {
+      "enum": [
+        "schema",
+        "parse_object",
+        "metadata",
+        "content",
+        "revision",
+        "index_history",
+        "index_digest",
+        "canonical_json",
+        "canonical_craft_document",
+        "deprecate_with_stale_digest",
+        "publish_pinned_asset",
+        "retry_update",
+        "fetch_unpinned_asset",
+
+        "manifest_diff",
+        "metadata_history"
+      ]
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tests": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rule": {
+            "type": "string",
+            "minLength": 1
+          },
+          "input": {
+            "type": "object"
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "rule",
+          "input",
+          "valid"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "format_version",
+    "spec_version",
+    "operation",
+    "description",
+    "tests"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Bytes": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "pattern": "^fixtures/(?!.*\\.\\.)(?!.*\\\\).+(?![\\s\\S])"
+            }
+          },
+          "required": [
+            "source"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "hex": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{2}(?: [0-9a-f]{2})*(?![\\s\\S])",
+              "maxLength": 95
+            }
+          },
+          "required": [
+            "hex"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"operation": {"const": "publish_pinned_asset"}}},
+      "then": {"properties": {"tests": {"items": {"properties": {
+        "valid": {"const": true},
+        "input": {
+          "type": "object",
+          "properties": {
+            "bytes": {"$ref": "#/$defs/Bytes"},
+            "asset": {"$ref": "#/$defs/Bytes"},
+            "asset_path": {"type": "string", "minLength": 1}
+          },
+          "required": ["bytes", "asset", "asset_path"],
+          "additionalProperties": false
+        }
+      }}}}}
+    },
+    {
+      "if": {"properties": {"operation": {"const": "retry_update"}}},
+      "then": {"properties": {"tests": {"items": {"properties": {
+        "valid": {"const": true},
+        "input": {
+          "type": "object",
+          "properties": {
+            "bytes": {"$ref": "#/$defs/Bytes"},
+            "revised_body": {"type": "string", "minLength": 1}
+          },
+          "required": ["bytes", "revised_body"],
+          "additionalProperties": false
+        }
+      }}}}}
+    },
+    {
+      "if": {"properties": {"operation": {"const": "fetch_unpinned_asset"}}},
+      "then": {"properties": {"tests": {"items": {"properties": {
+        "valid": {"const": false},
+        "input": {
+          "type": "object",
+          "properties": {
+            "bytes": {"$ref": "#/$defs/Bytes"},
+            "asset": {"$ref": "#/$defs/Bytes"},
+            "asset_path": {"type": "string", "minLength": 1},
+            "expected_error": {"type": "string", "minLength": 1},
+            "expected_reason": {"type": "string", "minLength": 1},
+            "expected_resource": {"type": "string", "minLength": 1}
+          },
+          "required": ["bytes", "asset", "asset_path", "expected_error", "expected_reason", "expected_resource"],
+          "additionalProperties": false
+        }
+      }}}}}
+    },
+    {
+      "if": {"properties": {"operation": {"const": "deprecate_with_stale_digest"}}},
+      "then": {"properties": {"tests": {"items": {"properties": {
+        "valid": {"const": false},
+        "input": {
+          "type": "object",
+          "properties": {
+            "bytes": {"$ref": "#/$defs/Bytes"},
+            "reason": {"type": "string", "minLength": 1},
+            "expected_error": {"type": "string", "minLength": 1},
+            "expected_parameter": {"type": "string", "minLength": 1}
+          },
+          "required": ["bytes", "reason", "expected_error", "expected_parameter"],
+          "additionalProperties": false
+        }
+      }}}}}
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "schema"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tests": {
+            "items": {
+              "properties": {
+                "input": {
+                  "type": "object",
+                  "properties": {
+                    "schema": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "data": {}
+                  },
+                  "required": [
+                    "schema",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "parse_object"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tests": {
+            "items": {
+              "properties": {
+                "input": {
+                  "type": "object",
+                  "properties": {
+                    "encoding": {
+                      "enum": [
+                        "json",
+                        "yaml"
+                      ]
+                    },
+                    "bytes": {
+                      "$ref": "#/$defs/Bytes"
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "encoding",
+                    "bytes",
+                    "limit"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "metadata"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tests": {
+            "items": {
+              "properties": {
+                "input": {
+                  "type": "object",
+                  "properties": {
+                    "bytes": {
+                      "$ref": "#/$defs/Bytes"
+                    }
+                  },
+                  "required": [
+                    "bytes"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "enum": ["revision", "content"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tests": {
+            "items": {
+              "properties": {
+                "input": {
+                  "type": "object",
+                  "properties": {
+                    "expected_digest": {
+                      "type": "string",
+                      "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])"
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "bytes": {
+                            "$ref": "#/$defs/Bytes"
+                          },
+                          "executable": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "bytes",
+                          "executable"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "expected_digest",
+                    "files"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "index_history"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tests": {
+            "items": {
+              "properties": {
+                "input": {
+                  "type": "object",
+                  "properties": {
+                    "store": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "entries": {
+                      "type": "array",
+                      "minItems": 2,
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  },
+                  "required": [
+                    "store",
+                    "id",
+                    "entries"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "index_digest"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tests": {
+            "items": {
+              "properties": {
+                "input": {
+                  "type": "object",
+                  "properties": {
+                    "store": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "index": {
+                      "type": "object"
+                    },
+                    "expected_serialization": {
+                      "$ref": "#/$defs/Bytes"
+                    },
+                    "expected_digest": {
+                      "type": "string",
+                      "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])"
+                    }
+                  },
+                  "required": [
+                    "store",
+                    "id",
+                    "index",
+                    "expected_serialization",
+                    "expected_digest"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "canonical_json"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tests": {
+            "items": {
+              "properties": {
+                "input": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "object"
+                    },
+                    "expected_serialization": {
+                      "$ref": "#/$defs/Bytes"
+                    }
+                  },
+                  "required": [
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "if": {
+                "properties": {
+                  "valid": {
+                    "const": true
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "input": {
+                    "required": [
+                      "expected_serialization"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "canonical_craft_document"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tests": {
+            "items": {
+              "properties": {
+                "input": {
+                  "type": "object",
+                  "properties": {
+                    "metadata": { "type": "object" },
+                    "body": { "type": "string" },
+                    "expected_serialization": { "$ref": "#/$defs/Bytes" }
+                  },
+                  "required": ["metadata", "body", "expected_serialization"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "manifest_diff"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tests": {
+            "items": {
+              "properties": {
+                "input": {
+                  "type": "object",
+                  "required": [
+                    "previous",
+                    "current",
+                    "expected_paths"
+                  ],
+                  "properties": {
+                    "previous": {
+                      "type": "object"
+                    },
+                    "current": {
+                      "type": "object"
+                    },
+                    "expected_paths": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "uniqueItems": true
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "metadata_history"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "tests": {
+            "items": {
+              "properties": {
+                "input": {
+                  "type": "object",
+                  "properties": {
+                    "parent": {
+                      "type": "object"
+                    },
+                    "child": {
+                      "type": "object"
+                    },
+                    "parent_digest": {
+                      "type": "string",
+                      "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])"
+                    }
+                  },
+                  "required": [
+                    "parent",
+                    "child",
+                    "parent_digest"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

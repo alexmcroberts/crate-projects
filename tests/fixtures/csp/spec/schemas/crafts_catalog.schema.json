@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CSP Craft Catalog",
+  "description": "Craft catalog projection of published metadata, default revisions, and lifecycle state. Sources, uniqueness, and freshness require semantic validation.",
+  "type": "object",
+  "properties": {
+    "csp_spec": {
+      "type": "string",
+      "description": "CSP specification version."
+    },
+    "store_uri": {
+      "$ref": "common.schema.json#/$defs/StoreUri",
+      "description": "The canonical store URI from `csp_store.json`. Every Craft in this catalog belongs to this store.",
+      "examples": [
+        "csp+https://github.com/alice/work"
+      ]
+    },
+    "crafts": {
+      "type": "object",
+      "description": "One summary per published Craft, keyed by its complete Craft ID. `{}` when the store has no Crafts.",
+      "propertyNames": {
+        "$ref": "common.schema.json#/$defs/CraftId"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/CraftSummary"
+      }
+    }
+  },
+  "required": [
+    "csp_spec",
+    "store_uri",
+    "crafts"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "CraftSummary": {
+      "title": "Craft summary",
+      "type": "object",
+      "properties": {
+        "default_revision_name": {
+          "$ref": "craft_metadata.schema.json#/properties/name",
+          "description": "Selected revision's CRAFT.md frontmatter name."
+        },
+        "default_revision_digest": {
+          "$ref": "#/$defs/CraftRevisionDigest",
+          "description": "Full `sha256:` digest copied from the index's `default_revision_digest`; identifies the revision selected by an unpinned CraftUri."
+        },
+        "default_revision_revoked": {
+          "type": "boolean",
+          "description": "Whether `revisions[default_revision_digest]` in the index contains a `revoked` record."
+        },
+        "updated_at": {
+          "$ref": "#/$defs/IndexUpdatedAt",
+          "description": "Index change timestamp, copied exactly; conforms to `datetime`."
+        },
+        "description": {
+          "$ref": "craft_metadata.schema.json#/properties/description",
+          "description": "Selected revision's single-line CRAFT.md frontmatter description."
+        },
+        "authors": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/UserUri"
+          },
+          "description": "Unique contributor credits from the selected revision's `provenance[].by`, in order of first appearance. The credited creator is first.",
+          "examples": [
+            [
+              "github.com/alice",
+              "github.com/bob"
+            ]
+          ]
+        },
+        "kinds": {
+          "$ref": "craft_metadata.schema.json#/properties/kinds",
+          "description": "Selected revision's non-empty, unique semantic kinds; CSP-defined kinds or extension keys."
+        },
+        "tags": {
+          "$ref": "craft_metadata.schema.json#/properties/tags",
+          "description": "Exact default revision's CRAFT.md frontmatter value when present."
+        },
+        "applicability_contexts": {
+          "$ref": "craft_metadata.schema.json#/properties/applicability_contexts",
+          "description": "Exact applicability contexts from the selected revision's CRAFT.md frontmatter, preserving values, order, and presence."
+        },
+        "exclusion_contexts": {
+          "$ref": "craft_metadata.schema.json#/properties/exclusion_contexts",
+          "description": "Exact exclusion contexts from the selected revision's CRAFT.md frontmatter when present, preserving values and order."
+        },
+        "deprecated": {
+          "$ref": "#/$defs/Deprecation",
+          "description": "Exact index deprecation object, present only when the index has it."
+        }
+      },
+      "required": [
+        "default_revision_name",
+        "default_revision_digest",
+        "default_revision_revoked",
+        "updated_at",
+        "description",
+        "authors",
+        "kinds"
+      ],
+      "additionalProperties": false
+    },
+    "CraftRevisionDigest": {
+      "$ref": "integrity_manifest.schema.json#/$defs/Digest"
+    },
+    "IndexUpdatedAt": {
+      "$ref": "common.schema.json#/$defs/DateTime",
+      "description": "Timestamp of the most recent CraftIndexEntry change."
+    },
+    "Deprecation": {
+      "$ref": "craft_index.schema.json#/$defs/Deprecation"
+    }
+  }
+}

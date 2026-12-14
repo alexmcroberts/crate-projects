@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CSP Craft Manifest",
+  "description": "Integrity records for a Craft document and optional assets.",
+  "type": "object",
+  "properties": {
+    "csp_spec": {
+      "$ref": "integrity_manifest.schema.json#/$defs/SpecVersion"
+    },
+    "craft_document": {
+      "$ref": "#/$defs/CraftDocumentRecord",
+      "description": "Integrity record of the complete canonical Craft document."
+    },
+    "assets": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/AssetPath"
+      },
+      "additionalProperties": {
+        "$ref": "integrity_manifest.schema.json#/$defs/FileEntry"
+      },
+      "description": "Integrity records of the supporting assets, keyed by their relative paths."
+    }
+  },
+  "required": [
+    "csp_spec",
+    "craft_document"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "CraftDocumentRecord": {
+      "type": "object",
+      "properties": {
+        "sha256": {
+          "$ref": "integrity_manifest.schema.json#/$defs/FileEntry/properties/sha256",
+          "description": "SHA-256 of the canonical Craft document bytes."
+        },
+        "size": {
+          "$ref": "integrity_manifest.schema.json#/$defs/FileEntry/properties/size",
+          "description": "Exact byte length of the canonical Craft document."
+        }
+      },
+      "required": [
+        "sha256",
+        "size"
+      ],
+      "additionalProperties": false
+    },
+    "AssetPath": {
+      "allOf": [
+        {
+          "$ref": "integrity_manifest.schema.json#/$defs/FilePath"
+        },
+        {
+          "pattern": "^[^/]+/.+"
+        }
+      ],
+      "description": "Asset path relative to the Craft revision root."
+    },
+    "CraftFilePath": {
+      "allOf": [
+        {
+          "$ref": "integrity_manifest.schema.json#/$defs/FilePath"
+        },
+        {
+          "anyOf": [
+            {
+              "const": "CRAFT.md"
+            },
+            {
+              "pattern": "^[^/]+/.+"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

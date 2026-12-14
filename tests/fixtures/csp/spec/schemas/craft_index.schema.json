@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CSP Craft Index",
+  "description": "Authoritative store-local publication and lifecycle state. Identity binding, default revision membership, source relationships, monotonic updates, and retention require semantic validation.",
+  "type": "object",
+  "properties": {
+    "csp_spec": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Version of the CSP specification that defines this metadata."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/CraftId",
+      "description": "Stable identity of the Craft."
+    },
+    "default_revision_digest": {
+      "$ref": "integrity_manifest.schema.json#/$defs/Digest",
+      "description": "Full digest of the revision returned for an unpinned CraftUri. MUST be a key of revisions. Deprecation and revocation are checked separately."
+    },
+    "updated_at": {
+      "$ref": "common.schema.json#/$defs/DateTime",
+      "description": "When the store last changed this entry."
+    },
+    "deprecated": {
+      "$ref": "#/$defs/Deprecation",
+      "description": "Set when the Craft is superseded or no longer maintained."
+    },
+    "revisions": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "integrity_manifest.schema.json#/$defs/Digest"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Publication"
+      },
+      "description": "Every revision of the Craft published in the store."
+    }
+  },
+  "required": [
+    "csp_spec",
+    "id",
+    "default_revision_digest",
+    "updated_at",
+    "revisions"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Publication": {
+      "type": "object",
+      "properties": {
+        "published_at": {
+          "$ref": "common.schema.json#/$defs/DateTime",
+          "description": "When the store published this revision."
+        },
+        "by": {
+          "$ref": "common.schema.json#/$defs/UserUri",
+          "description": "Actor that published this revision in this store."
+        },
+        "source": {
+          "$ref": "common.schema.json#/$defs/CraftUri",
+          "pattern": "@sha256:[0-9a-f]{64}(?![\\s\\S])",
+          "description": "Immediate remote revision this publication was copied or derived from."
+        },
+        "revoked": {
+          "$ref": "#/$defs/Revocation",
+          "description": "Set when this revision is pulled from use."
+        },
+        "deleted": {
+          "$ref": "common.schema.json#/$defs/Deletion",
+          "description": "Set when the store deleted this revision's content. Permanent. A deleted revision has no revoked object and is never the default revision."
+        }
+      },
+      "required": [
+        "published_at",
+        "by"
+      ],
+      "additionalProperties": false,
+      "dependentSchemas": {
+        "deleted": {
+          "not": {
+            "required": [
+              "revoked"
+            ]
+          }
+        }
+      }
+    },
+    "Deprecation": {
+      "title": "Deprecation",
+      "type": "object",
+      "description": "Craft-wide advisory lifecycle metadata.",
+      "properties": {
+        "at": {
+          "$ref": "common.schema.json#/$defs/DateTime",
+          "description": "When the store recorded this state."
+        },
+        "by": {
+          "$ref": "common.schema.json#/$defs/UserUri",
+          "description": "Actor that recorded this state."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Why the Craft or revision reached this state, written for the consumer that reads it later."
+        },
+        "replaced_by": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/CraftUri"
+          },
+          "description": "Crafts or revisions to use instead, most preferred first."
+        }
+      },
+      "required": [
+        "at",
+        "by",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "Revocation": {
+      "title": "Revocation",
+      "type": "object",
+      "description": "Lifecycle metadata preventing use of one published revision.",
+      "properties": {
+        "at": {
+          "$ref": "common.schema.json#/$defs/DateTime",
+          "description": "When the store recorded this state."
+        },
+        "by": {
+          "$ref": "common.schema.json#/$defs/UserUri"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "replaced_by": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/CraftUri"
+          }
+        }
+      },
+      "required": [
+        "at",
+        "by",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

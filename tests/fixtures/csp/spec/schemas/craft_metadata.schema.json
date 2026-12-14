@@ -1,0 +1,499 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CSP Craft Metadata",
+  "description": "Parsed CRAFT.md YAML frontmatter. Chronology, source verification, sanitization, body formats, and publication boundaries require semantic validation.",
+  "type": "object",
+  "properties": {
+    "csp_spec": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Version of the CSP specification that defines this metadata."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/CraftId",
+      "description": "Stable Craft identity, minted once when the Craft is created."
+    },
+    "kinds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "anyOf": [
+          {
+            "enum": [
+              "insight",
+              "failure",
+              "procedure",
+              "intention",
+              "note"
+            ]
+          },
+          {
+            "$ref": "#/$defs/ExtensionKey"
+          }
+        ]
+      },
+      "description": "Semantic roles of the content."
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(__[a-z][a-z0-9]*(-[a-z0-9]+)*)?(?![\\s\\S])",
+      "description": "Display name of the Craft in this revision."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[^\\n\\u000B\\u000C\\r\\u001C-\\u001E\\u0085\\u2028\\u2029]+(?![\\s\\S])",
+      "description": "Single-line summary of what the Craft provides."
+    },
+    "applicability_contexts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512
+      },
+      "description": "Situations in which the Craft is likely useful.",
+      "examples": [
+        [
+          "An API client receives HTTP 429 and must keep request traffic bounded."
+        ]
+      ]
+    },
+    "exclusion_contexts": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512
+      },
+      "description": "Situations in which the Craft looks relevant but is wrong or harmful.",
+      "examples": [
+        [
+          "The API returns a permanent validation error."
+        ]
+      ]
+    },
+    "tags": {
+      "$ref": "tags.schema.json",
+      "description": "Topic tags used to match the craft against a consumer's interests"
+    },
+    "preferences": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Preference"
+      },
+      "description": "Locally supplied values referenced by content through csp_pref tokens."
+    },
+    "effort": {
+      "$ref": "#/$defs/Effort",
+      "description": "Cumulative human and computational resources spent developing and validating the knowledge represented by this Craft revision."
+    },
+    "evidence": {
+      "allOf": [
+        {
+          "$ref": "evidence.schema.json"
+        },
+        {
+          "items": {
+            "properties": {
+              "references": {
+                "items": {
+                  "if": {
+                    "properties": {
+                      "type": {
+                        "const": "file"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "value": {
+                        "pattern": "/"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "Supporting sources, observations, and validation results."
+    },
+    "funding": {
+      "$ref": "#/$defs/Funding",
+      "description": "Financial support destinations for this Craft's creator."
+    },
+    "related_crafts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RelatedCraft"
+      },
+      "description": "References to related Crafts."
+    },
+    "provenance": {
+      "type": "array",
+      "minItems": 1,
+      "prefixItems": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Provenance"
+            },
+            {
+              "properties": {
+                "action": {
+                  "const": "created"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/Provenance"
+          },
+          {
+            "properties": {
+              "action": {
+                "const": "revised"
+              }
+            }
+          }
+        ]
+      },
+      "description": "Portable creation and revision events. The first event is created; later events are revised. Every event requires client name and version."
+    },
+    "extensions": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/ExtensionKey"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/ExtensionEntry"
+      },
+      "description": "Developer-defined metadata with per-entry publication boundaries."
+    }
+  },
+  "required": [
+    "csp_spec",
+    "id",
+    "kinds",
+    "name",
+    "description",
+    "provenance"
+  ],
+  "additionalProperties": true,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kinds": {
+            "contains": {
+              "const": "intention"
+            }
+          }
+        },
+        "required": [
+          "kinds"
+        ]
+      },
+      "then": {
+        "properties": {
+          "kinds": {
+            "const": [
+              "intention"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "ExtensionKey": {
+      "type": "string",
+      "pattern": "^(?=[^/]{1,253}/)(?=[^/]+/[^/]{1,63}(?![\\s\\S]))[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*/[A-Za-z0-9](?:[-A-Za-z0-9_.]*[A-Za-z0-9])?(?![\\s\\S])",
+      "description": "An extension identifier: a DNS subdomain of up to 253 characters with labels of up to 63 characters, a slash, and a name of up to 63 characters."
+    },
+    "Provenance": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "created",
+            "revised"
+          ],
+          "description": "Portable provenance action."
+        },
+        "at": {
+          "$ref": "common.schema.json#/$defs/DateTime",
+          "description": "When the action happened."
+        },
+        "by": {
+          "$ref": "common.schema.json#/$defs/UserUri",
+          "description": "UserUri of the actor"
+        },
+        "parent": {
+          "$ref": "integrity_manifest.schema.json#/$defs/Digest",
+          "description": "Digest of the revision this revision was made from. REQUIRED for revised events and forbidden for created events."
+        },
+        "environment": {
+          "$ref": "evidence.schema.json#/$defs/Environment",
+          "required": [
+            "csp.client.name",
+            "csp.client.version"
+          ],
+          "description": "Runtime environment that performed this action."
+        }
+      },
+      "required": [
+        "action",
+        "at",
+        "by",
+        "environment"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "revised"
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "required": [
+              "parent"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "parent"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "Effort": {
+      "type": "object",
+      "properties": {
+        "model_cost_usd": {
+          "type": "number",
+          "description": "Estimated USD cost of recorded model usage at applicable pricing across contributing agent activity. Excludes human labor, tool fees, and execution infrastructure.",
+          "minimum": 0
+        },
+        "agent_duration_minutes": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Sum of recorded agent turn durations in minutes across the contributing AI agent session windows. Fractional values are allowed."
+        },
+        "human_turn_count": {
+          "type": "integer",
+          "description": "Human turns across the contributing AI agent session windows.",
+          "minimum": 0
+        },
+        "model": {
+          "$ref": "#/$defs/ModelIdentity",
+          "description": "Observed model identity of the primary agent. Omit when unknown."
+        },
+        "model_usage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelUsage"
+          },
+          "description": "Breakdown of the same usage per model"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EffortSource"
+          },
+          "description": "Contributing AI agent session references and their measurement windows. Local-only."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "ModelUsage": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/ModelIdentity",
+          "description": "Model identity the usage is attributed to."
+        },
+        "input_tokens": {
+          "type": "integer",
+          "description": "Total input tokens, including cache-read and cache-write tokens.",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": "integer",
+          "description": "Output tokens produced by this model",
+          "minimum": 0
+        },
+        "cache_read_tokens": {
+          "type": "integer",
+          "description": "Input tokens served from cache, included in input_tokens when that total is known.",
+          "minimum": 0
+        },
+        "cache_write_tokens": {
+          "type": "integer",
+          "description": "Input tokens reported as cache writes, included in input_tokens when that total is known.",
+          "minimum": 0
+        },
+        "tool_call_count": {
+          "type": "integer",
+          "description": "Tool calls this model made",
+          "minimum": 0
+        },
+        "model_response_count": {
+          "type": "integer",
+          "description": "Distinct responses generated by this model, including responses that request tool calls.",
+          "minimum": 0
+        },
+        "model_cost_usd": {
+          "type": "number",
+          "description": "Estimated USD cost of this model's recorded usage at applicable pricing.",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "additionalProperties": false
+    },
+    "EffortSource": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "$ref": "evidence.schema.json#/$defs/SessionReference",
+          "description": "AI agent session contributing to the effort figures."
+        },
+        "window_start": {
+          "$ref": "common.schema.json#/$defs/DateTime",
+          "description": "Start of the measured AI agent session window"
+        },
+        "window_end": {
+          "$ref": "common.schema.json#/$defs/DateTime",
+          "description": "End of the measured AI agent session window"
+        }
+      },
+      "required": [
+        "reference"
+      ],
+      "additionalProperties": false
+    },
+    "Preference": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(?![\\s\\S])",
+          "description": "Key a csp_pref token resolves against, unique within the Craft."
+        },
+        "acquire": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Instruction telling a consumer how to obtain the value when it is unset Plain text without Markdown, links, or code."
+        }
+      },
+      "required": [
+        "key",
+        "acquire"
+      ],
+      "additionalProperties": false
+    },
+    "ExtensionEntry": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "Opaque extension-defined metadata. MAY contain line breaks. UTF-8 byte limits also apply."
+        },
+        "allowed_audience": {
+          "$ref": "audience.schema.json",
+          "description": "Author-approved audience scope. Omit to keep the entry local-only."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "RelatedCraft": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "$ref": "common.schema.json#/$defs/CraftUri",
+          "description": "Address of the related Craft, optionally pinned to a revision."
+        }
+      },
+      "required": [
+        "uri"
+      ],
+      "additionalProperties": false
+    },
+    "ModelIdentity": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Model name, preserved as recorded."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Funding": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/FundingLink"
+      }
+    },
+    "FundingLink": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Absolute HTTPS support destination without credentials.",
+          "maxLength": 2048,
+          "format": "uri",
+          "pattern": "^https://[^/?#@\\s]+([/?#][^\\s]*)?(?![\\s\\S])",
+          "allOf": [
+            {
+              "pattern": "^https://(?:[A-Za-z0-9._~!$&'()*+,;=:\\[\\]-]|%[0-9A-Fa-f]{2})+(?:/(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})*)?(?:\\?(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2})*)?(?:#(?:[A-Za-z0-9._~!$&'()*+,;=:@/?-]|%[0-9A-Fa-f]{2})*)?(?![\\s\\S])"
+            }
+          ]
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

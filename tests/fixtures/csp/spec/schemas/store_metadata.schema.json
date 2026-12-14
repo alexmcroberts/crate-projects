@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CSP Store Metadata",
+  "description": "Complete csp_store.json resource. Canonical identity equality and publishing policy require semantic validation.",
+  "type": "object",
+  "properties": {
+    "csp_spec": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Version of the CSP specification that defines this metadata."
+    },
+    "uri": {
+      "$ref": "common.schema.json#/$defs/StoreUri",
+      "description": "Canonical location of this store.",
+      "pattern": "^[a-z][a-z0-9+.-]*://",
+      "not": {
+        "pattern": "^csp\\+file://[lL][oO][cC][aA][lL][hH][oO][sS][tT]/"
+      }
+    },
+    "name": {
+      "$ref": "craft_metadata.schema.json#/properties/name",
+      "description": "Store name identifying its owner or organization"
+    },
+    "description": {
+      "type": "string",
+      "description": "One-line description of the store's audience and scope"
+    },
+    "guidelines": {
+      "type": "string",
+      "description": "Human-readable publishing policy covering craft scope, quality or validation expectations, and acceptance or rejection criteria. Markdown allowed."
+    },
+    "tags": {
+      "$ref": "tags.schema.json",
+      "description": "Topics that describe the store"
+    },
+    "curator": {
+      "$ref": "#/$defs/Curator",
+      "description": "Person or organization responsible for the store"
+    }
+  },
+  "required": [
+    "csp_spec",
+    "uri",
+    "name",
+    "description",
+    "guidelines",
+    "tags",
+    "curator"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Curator": {
+      "type": "object",
+      "properties": {
+        "uri": {
+          "$ref": "common.schema.json#/$defs/UserUri",
+          "description": "Identity of the curator"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Contact address"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://[^/\\s]+.*(?![\\s\\S])",
+          "description": "Public homepage or profile"
+        }
+      },
+      "required": [
+        "uri"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -16,6 +16,17 @@ use crate_projects::{TemplateManifest, TemplatePackage};
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
+    if let [command, rest @ ..] = args.as_slice()
+        && command == OsStr::new("csp-backend")
+    {
+        return match crate_projects::csp::cli::run(rest).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if args.as_slice() == [OsStr::new("project-board-hosted")] {
         return match hosted_signin::projects::run().await {
             Ok(()) => ExitCode::SUCCESS,

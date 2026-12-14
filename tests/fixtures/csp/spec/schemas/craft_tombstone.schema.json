@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CSP Craft Tombstone",
+  "description": "Authoritative store-local record of a deleted Craft. It replaces the Craft index and reserves the Craft ID. Identity binding and monotonic updates require semantic validation.",
+  "type": "object",
+  "properties": {
+    "csp_spec": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Version of the CSP specification that defines this metadata."
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/CraftId",
+      "description": "Stable identity of the deleted Craft."
+    },
+    "updated_at": {
+      "$ref": "common.schema.json#/$defs/DateTime",
+      "description": "When the store deleted the Craft. Later than the updated_at of every index the store served for it."
+    },
+    "deleted": {
+      "$ref": "common.schema.json#/$defs/Deletion",
+      "description": "Who deleted the Craft, when, and optionally why."
+    }
+  },
+  "required": [
+    "csp_spec",
+    "id",
+    "updated_at",
+    "deleted"
+  ],
+  "additionalProperties": false
+}

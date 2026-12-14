@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CSP Backend Registration",
+  "description": "A trusted local mapping from URI prefixes to a Backend RPC adapter.",
+  "type": "object",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/StdioRegistration"
+    },
+    {
+      "$ref": "#/$defs/HttpRegistration"
+    }
+  ],
+  "$defs": {
+    "Base": {
+      "title": "BackendRegistrationBase",
+      "type": "object",
+      "properties": {
+        "uri_prefixes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "common.schema.json#/$defs/StoreUriPrefix",
+            "pattern": "^csp\\+[a-z][a-z0-9+.-]*://.*/$|^csp\\+[a-z][a-z0-9+.-]*://$"
+          },
+          "description": "Trusted URI prefixes ending in '/'. Each prefix accepts its location and descendants at path boundaries."
+        }
+      },
+      "required": [
+        "uri_prefixes",
+        "transport"
+      ]
+    },
+    "StdioRegistration": {
+      "title": "StdioRegistration",
+      "allOf": [
+        {
+          "$ref": "#/$defs/Base"
+        },
+        {
+          "properties": {
+            "transport": {
+              "const": "stdio"
+            },
+            "command": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "command"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "HttpRegistration": {
+      "title": "HttpRegistration",
+      "allOf": [
+        {
+          "$ref": "#/$defs/Base"
+        },
+        {
+          "properties": {
+            "transport": {
+              "const": "http"
+            },
+            "endpoint_template": {
+              "$ref": "#/$defs/HttpEndpoint",
+              "pattern": "^[^{}]*(?:\\{location\\}[^{}]*)?(?![\\s\\S])",
+              "description": "Absolute HTTP endpoint with zero or one literal {location} placeholder outside the authority. HTTPS is required except for the defined loopback hosts."
+            },
+            "backend_endpoint": {
+              "$ref": "#/$defs/HttpEndpoint",
+              "format": "uri",
+              "pattern": "^[^{}]*(?![\\s\\S])",
+              "description": "Absolute backend endpoint without placeholders. HTTPS is required except for the defined loopback hosts."
+            }
+          },
+          "required": [
+            "endpoint_template"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "HttpEndpoint": {
+      "type": "string",
+      "pattern": "^(?:https://(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*|\\[(?:(?:(?:[0-9A-Fa-f]{1,4}:){6}(?:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]))|::(?:[0-9A-Fa-f]{1,4}:){5}(?:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]))|(?:(?:[0-9A-Fa-f]{1,4}:){0,0}[0-9A-Fa-f]{1,4})?::(?:[0-9A-Fa-f]{1,4}:){4}(?:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]))|(?:(?:[0-9A-Fa-f]{1,4}:){0,1}[0-9A-Fa-f]{1,4})?::(?:[0-9A-Fa-f]{1,4}:){3}(?:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]))|(?:(?:[0-9A-Fa-f]{1,4}:){0,2}[0-9A-Fa-f]{1,4})?::(?:[0-9A-Fa-f]{1,4}:){2}(?:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]))|(?:(?:[0-9A-Fa-f]{1,4}:){0,3}[0-9A-Fa-f]{1,4})?::[0-9A-Fa-f]{1,4}:(?:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]))|(?:(?:[0-9A-Fa-f]{1,4}:){0,4}[0-9A-Fa-f]{1,4})?::(?:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]))|(?:(?:[0-9A-Fa-f]{1,4}:){0,5}[0-9A-Fa-f]{1,4})?::[0-9A-Fa-f]{1,4}|(?:(?:[0-9A-Fa-f]{1,4}:){0,6}[0-9A-Fa-f]{1,4})?::)|[vV][0-9A-Fa-f]+\\.[A-Za-z0-9._~!$&'()*+,;=:-]+)\\])|http://(?:localhost|127(?:\\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}|\\[::1\\]))(?::[0-9]+)?(?:/(?:(?:(?:[A-Za-z0-9._~!$&'()*+,;=:@-]|%[0-9A-Fa-f]{2})|\\{location\\})|/)*)?(?:\\?(?:(?:(?:[A-Za-z0-9._~!$&'()*+,;=:@-]|%[0-9A-Fa-f]{2})|\\{location\\})|[/?])*)?(?:#(?:(?:(?:[A-Za-z0-9._~!$&'()*+,;=:@-]|%[0-9A-Fa-f]{2})|\\{location\\})|[/?])*)?(?![\\s\\S])"
+    }
+  }
+}

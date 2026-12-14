@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Audience",
+  "description": "Audience scope for observed access or author-approved sharing. Scope alone does not establish recipient membership.",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "type": "string",
+      "enum": ["personal", "shared", "organization", "public"],
+      "description": "Owner only, selected people or groups, the company or enterprise, or anyone."
+    }
+  },
+  "required": ["scope"],
+  "additionalProperties": false
+}

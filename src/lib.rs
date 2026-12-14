@@ -2,6 +2,7 @@
 
 mod package;
 mod package_files;
+pub mod csp;
 pub mod personal;
 pub mod planner;
 pub mod projects_invitation;
