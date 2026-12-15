@@ -244,6 +244,7 @@ pub(in crate::project_board) fn daily(
                 archived: false,
                 title: idea.title,
                 owner: None,
+                claimed_by: None,
                 status: FutureStatus::Queued,
                 updates: Vec::new(),
             };

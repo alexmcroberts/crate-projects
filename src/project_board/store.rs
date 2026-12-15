@@ -178,6 +178,8 @@ struct FutureItem {
     #[serde(default)]
     archived: bool,
     owner: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    claimed_by: Option<String>,
     status: FutureStatus,
     updates: Vec<FutureUpdate>,
 }
@@ -211,7 +213,16 @@ pub(super) enum FutureChange {
     Add {
         item: String,
         title: String,
-        owner: String,
+        #[serde(default)]
+        owner: Option<String>,
+        note: String,
+    },
+    Claim {
+        item: String,
+        note: String,
+    },
+    Unclaim {
+        item: String,
         note: String,
     },
     Assign {
@@ -960,9 +971,13 @@ fn apply_future(
             owner,
             note,
         } => {
-            if owner != actor.did
-                && (actor.role != Role::Human || !owners.contains(&owner.as_str()))
-            {
+            let allowed = match owner.as_deref() {
+                None => matches!(actor.role, Role::Human | Role::Agent),
+                Some(owner) => {
+                    owner == actor.did || (actor.role == Role::Human && owners.contains(&owner))
+                }
+            };
+            if !allowed {
                 return Err(Error::Forbidden);
             }
             if !valid_key(&item) || !valid_text(&title) || !valid_text(&note) {
@@ -974,7 +989,8 @@ fn apply_future(
             let mut record = FutureItem {
                 title,
                 archived: false,
-                owner: Some(owner),
+                owner,
+                claimed_by: None,
                 status: FutureStatus::Queued,
                 updates: Vec::new(),
             };
@@ -995,6 +1011,40 @@ fn apply_future(
                 return Err(Error::Conflict);
             }
             record.owner = Some(owner);
+            record.claimed_by = None;
+            record.update(note, attribution);
+        }
+        FutureChange::Claim { item, note } => {
+            if !matches!(actor.role, Role::Human | Role::Agent) {
+                return Err(Error::Forbidden);
+            }
+            if !valid_text(&note) {
+                return Err(Error::Invalid);
+            }
+            let record = items.get_mut(&item).ok_or(Error::Missing)?;
+            if record.archived || matches!(record.status, FutureStatus::Done) {
+                return Err(Error::Invalid);
+            }
+            if record.owner.is_some() {
+                return Err(Error::Conflict);
+            }
+            record.owner = Some(actor.did.clone());
+            record.claimed_by = Some(actor.did.clone());
+            record.update(note, attribution);
+        }
+        FutureChange::Unclaim { item, note } => {
+            if !valid_text(&note) {
+                return Err(Error::Invalid);
+            }
+            let record = items.get_mut(&item).ok_or(Error::Missing)?;
+            if record.owner.as_deref() != Some(&actor.did) {
+                return Err(Error::Forbidden);
+            }
+            record.owner = None;
+            record.claimed_by = None;
+            if matches!(record.status, FutureStatus::InProgress) {
+                record.status = FutureStatus::Queued;
+            }
             record.update(note, attribution);
         }
         FutureChange::Update { item, status, note } => {

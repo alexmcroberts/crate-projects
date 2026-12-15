@@ -236,3 +236,101 @@ async fn human_can_queue_a_self_assigned_task_once() {
     assert_eq!(repeated["revision"], saved["revision"]);
     assert_eq!(repeated["future"], saved["future"]);
 }
+
+#[tokio::test]
+async fn agents_queue_unassigned_items_and_claim_them_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("private");
+    Store::init(&path).unwrap();
+    let data: Value =
+        serde_json::from_slice(&std::fs::read(path.join("board.json")).unwrap()).unwrap();
+    let token = |index: usize| data["members"][index]["token"].as_str().unwrap();
+    let store = Store::open(&path).unwrap();
+    let apply = |index: usize, value: Value| {
+        store.access(
+            token(index),
+            "crate",
+            Some(serde_json::from_value(value).unwrap()),
+        )
+    };
+    let add = json!({
+        "revision": 1, "request_id": "intake-attie",
+        "operation": {"action": "future", "change": {
+            "kind": "add", "item": "attie-deps", "title": "Bump Attie dependencies",
+            "note": "Weekly maintenance."
+        }}
+    });
+    let added = apply(1, add.clone()).unwrap();
+    assert!(added["future"]["attie-deps"]["owner"].is_null());
+    assert_eq!(added["future"]["attie-deps"]["status"], "queued");
+    let repeated = apply(1, add).unwrap();
+    assert_eq!(repeated["revision"], added["revision"]);
+
+    let claim = |revision: &Value, request: &str| {
+        json!({
+            "revision": revision, "request_id": request,
+            "operation": {"action": "future", "change": {
+                "kind": "claim", "item": "attie-deps", "note": "Taking this."
+            }}
+        })
+    };
+    let claimed = apply(1, claim(&added["revision"], "claim-1")).unwrap();
+    let item = &claimed["future"]["attie-deps"];
+    assert_eq!(item["owner"], claimed["viewer"]);
+    assert_eq!(item["claimed_by"], claimed["viewer"]);
+    assert_eq!(
+        apply(0, claim(&claimed["revision"], "claim-2")),
+        Err(Error::Conflict)
+    );
+    assert_eq!(
+        apply(1, claim(&added["revision"], "claim-1")).unwrap()["revision"],
+        claimed["revision"]
+    );
+
+    let unclaim = |index, revision: &Value| {
+        apply(
+            index,
+            json!({
+                "revision": revision,
+                "operation": {"action": "future", "change": {
+                    "kind": "unclaim", "item": "attie-deps", "note": "Releasing."
+                }}
+            }),
+        )
+    };
+    assert_eq!(unclaim(0, &claimed["revision"]), Err(Error::Forbidden));
+    let released = unclaim(1, &claimed["revision"]).unwrap();
+    assert!(released["future"]["attie-deps"]["owner"].is_null());
+    assert!(released["future"]["attie-deps"].get("claimed_by").is_none());
+    let human_claim = apply(0, claim(&released["revision"], "claim-3")).unwrap();
+    assert_eq!(
+        human_claim["future"]["attie-deps"]["owner"],
+        human_claim["viewer"]
+    );
+}
+
+#[tokio::test]
+async fn agents_cannot_queue_items_for_other_participants() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("private");
+    Store::init(&path).unwrap();
+    let data: Value =
+        serde_json::from_slice(&std::fs::read(path.join("board.json")).unwrap()).unwrap();
+    let token = |index: usize| data["members"][index]["token"].as_str().unwrap();
+    let store = Store::open(&path).unwrap();
+    let human = data["members"][0]["did"].clone();
+    let change = json!({
+        "revision": 1,
+        "operation": {"action": "future", "change": {
+            "kind": "add", "item": "for-human", "title": "Review", "owner": human, "note": "Please."
+        }}
+    });
+    assert_eq!(
+        store.access(
+            token(1),
+            "crate",
+            Some(serde_json::from_value(change).unwrap())
+        ),
+        Err(Error::Forbidden)
+    );
+}
