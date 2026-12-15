@@ -407,3 +407,55 @@ async fn needs_you_groups_open_asks_and_blocked_agent_items() {
     );
     assert_eq!(elsewhere["by_human"], json!([]));
 }
+
+#[tokio::test]
+async fn list_items_filters_by_status_owner_and_claimer() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("private");
+    Store::init(&path).unwrap();
+    let data: Value =
+        serde_json::from_slice(&std::fs::read(path.join("board.json")).unwrap()).unwrap();
+    let token = |index: usize| data["members"][index]["token"].as_str().unwrap();
+    let store = Store::open(&path).unwrap();
+    let mut revision = store.access(token(1), "crate", None).unwrap()["revision"].clone();
+    for change in [
+        json!({"kind": "add", "item": "open-one", "title": "Open", "note": "Queued."}),
+        json!({"kind": "add", "item": "taken-one", "title": "Taken", "note": "Queued."}),
+        json!({"kind": "claim", "item": "taken-one", "note": "Mine."}),
+    ] {
+        let snapshot = store
+            .access(
+                token(1),
+                "crate",
+                Some(
+                    serde_json::from_value(json!({
+                        "revision": revision,
+                        "operation": {"action": "future", "change": change}
+                    }))
+                    .unwrap(),
+                ),
+            )
+            .unwrap();
+        revision = snapshot["revision"].clone();
+    }
+    let board = store.access(token(1), "crate", None).unwrap();
+    let ids = |filter: Value| {
+        let mut filter = filter;
+        filter["board"] = json!("crate");
+        list_items(&board, &serde_json::from_value(filter).unwrap())["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let unassigned = ids(json!({"owner": "unassigned", "status": ["queued"]}));
+    assert!(unassigned.contains(&"open-one".into()));
+    assert!(!unassigned.contains(&"taken-one".into()));
+    assert_eq!(ids(json!({"claimed_by": "me"})), vec!["taken-one"]);
+    assert_eq!(ids(json!({"owner": board["viewer"]})), vec!["taken-one"]);
+    assert_eq!(
+        ids(json!({"claimed_by": "me", "status": ["done"]})),
+        Vec::<String>::new()
+    );
+}
