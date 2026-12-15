@@ -256,6 +256,56 @@ struct MilestoneKey {
     milestone: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NeedsYouKey {
+    board: String,
+    #[serde(default)]
+    addressed_to: Option<String>,
+}
+
+fn needs_you(board: &Value, key: &NeedsYouKey) -> Value {
+    let label = |did: &str| {
+        board["participants"]
+            .as_array()
+            .and_then(|people| people.iter().find(|person| person["did"] == did))
+            .map_or_else(|| json!(did), |person| person["label"].clone())
+    };
+    let addressed = key.addressed_to.as_deref().map(|did| {
+        if did == "me" {
+            board["viewer"].as_str().unwrap_or_default()
+        } else {
+            did
+        }
+    });
+    let mut by_agent = std::collections::BTreeMap::<&str, (Vec<&Value>, Vec<&Value>)>::new();
+    let mut by_human = std::collections::BTreeMap::<&str, Vec<&Value>>::new();
+    for entry in board["needs_you"].as_array().into_iter().flatten() {
+        let agent = entry["agent"].as_str().unwrap_or_default();
+        match entry["kind"].as_str() {
+            Some("ask") => {
+                let human = entry["addressed_to"].as_str().unwrap_or_default();
+                if addressed.is_some_and(|did| did != human) {
+                    continue;
+                }
+                by_agent.entry(agent).or_default().0.push(entry);
+                by_human.entry(human).or_default().push(entry);
+            }
+            _ => by_agent.entry(agent).or_default().1.push(entry),
+        }
+    }
+    json!({
+        "board": key.board,
+        "revision": board["revision"],
+        "by_agent": by_agent.into_iter().map(|(agent, (asks, blocked))| json!({
+            "agent": agent, "label": label(agent), "asks": asks, "blocked": blocked,
+        })).collect::<Vec<_>>(),
+        "by_human": by_human.into_iter().map(|(human, asks)| json!({
+            "human": human, "label": label(human), "asks": asks,
+        })).collect::<Vec<_>>(),
+    })
+}
+
 fn milestone_context(board: &Value, key: &MilestoneKey) -> Result<Value, Error> {
     let project = board["workstreams"]
         .get(&key.workstream)
@@ -334,6 +384,13 @@ impl<B: BoardAccess> ServerHandler for Mcp<B> {
                 "Poll one accessible board for your open assigned items, unfinished implementation steps, actionable steps, and pending decisions. Use list_boards to discover board IDs.",
                 json!({
                     "type":"object","properties":{"board":{"type":"string"}},"required":["board"],"additionalProperties":false
+                }),
+            ),
+            tool(
+                "needs_you",
+                "List what agents are waiting on humans for: open asks and blocked items owned by agents, grouped by agent and by addressed human. Pass addressed_to (a DID or \"me\") to keep only asks for that human; blocked items are always included.",
+                json!({
+                    "type":"object","properties":{"board":{"type":"string"},"addressed_to":{"type":"string"}},"required":["board"],"additionalProperties":false
                 }),
             ),
             tool(
@@ -448,6 +505,13 @@ impl<B: BoardAccess> ServerHandler for Mcp<B> {
                             "pending_plan_decisions": board["pending_plan_decisions"],
                         })
                     })
+            }
+            "needs_you" => {
+                let key: NeedsYouKey = serde_json::from_value(input).map_err(invalid)?;
+                self.store
+                    .access(&self.token, &key.board, None)
+                    .await
+                    .map(|board| needs_you(&board, &key))
             }
             "read_board" => {
                 let args: BoardKey = serde_json::from_value(input).map_err(invalid)?;

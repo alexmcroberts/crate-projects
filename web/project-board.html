@@ -854,6 +854,26 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
       const stream = snapshot.workstreams[key];
       showQuestion("decision:" + key, stream.title, stream.decisions.at(-1).question, key, text => ({action: 'answer', text}));
     }
+    if (viewer?.role === 'human') {
+      const waiting = new Map();
+      for (const entry of snapshot.needs_you ?? []) {
+        if (entry.kind === 'ask' && entry.addressed_to === snapshot.viewer) continue;
+        if (!waiting.has(entry.agent)) waiting.set(entry.agent, []);
+        waiting.get(entry.agent).push(entry);
+      }
+      for (const [agent, entries] of waiting) {
+        const {card, detail} = newCard(queue, 'waiting:' + agent, labelFor(snapshot, agent) + ' is waiting');
+        ownerBadge(card, snapshot, agent);
+        for (const parent of [card, detail]) {
+          const list = add(parent, 'ul');
+          for (const entry of entries) {
+            add(list, 'li', entry.kind === 'ask'
+              ? 'Asked ' + labelFor(snapshot, entry.addressed_to) + ' · ' + entry.title + ': ' + brief(entry.question, 140)
+              : 'Blocked · ' + entry.title + (entry.note ? ': ' + brief(entry.note, 140) : ''));
+          }
+        }
+      }
+    }
     for (const pending of planDecisions) {
       const stream = snapshot.workstreams[pending.workstream];
       showQuestion("plan:" + JSON.stringify([pending.workstream, pending.milestone, pending.decision]), stream.title, pending.question, pending.workstream, text => ({
