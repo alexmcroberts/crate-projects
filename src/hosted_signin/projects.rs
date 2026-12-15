@@ -1870,10 +1870,10 @@ pub(super) fn install_policy_restore<T: atrium_xrpc::HttpClient + Clone + Send +
             xrpc(&session, nsid, method, body).await
         })
     });
-    space
+    // Siblings may already have the saved grant attached; it is the same slot.
+    let _ = space
         .durable_policy
-        .set(owner_policy_check(call, space.space.clone()))
-        .map_err(|_| "Projects policy authorization already configured")?;
+        .set(owner_policy_check(call, space.space.clone()));
     Ok(())
 }
 
@@ -2008,6 +2008,14 @@ pub(crate) async fn run() -> Result<(), String> {
     } else {
         None
     };
+    if workspace_policy_enabled() {
+        let upstream = upstream.clone();
+        space.set_saved_policy(Arc::new(move |space| {
+            if let Ok((client, slot)) = workspace_policy(upstream.clone(), space) {
+                let _ = install_policy_restore(space, client, slot);
+            }
+        }));
+    }
     let broker = Arc::new(Broker {
         resource,
         issuer,

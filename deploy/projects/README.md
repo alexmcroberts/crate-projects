@@ -8,7 +8,7 @@ See [Projects records and storage](records.md) for the Lexicon, replay model, an
 
 The dedicated `crate-projects` Worker restricts host and path and forwards browser, OAuth and MCP requests to one named `ProjectsContainer` on port 8084. It follows Planner's named-container overlay and does not share the container or secrets with Planner or Chat. It checks readiness before forwarding and never retries a forwarded write. Ten idle minutes stop the lite container. Keep one instance while it serializes board revisions in memory. Records are in the PDS, so container replacement does not reset board revisions or history.
 
-On the hosted release, OAuth transactions, browser sessions and connector tokens are in memory and must be reauthorized after restart. The authority must sign in after each container restart to establish its private policy session before any records are read. That session can validate policy for up to 30 minutes and is checked on each access. Browser and connector access tokens have the broker's five-minute lifetime. An independently revoked PDS grant fails the next delegation request. Signed Space reads and record creation are bound to the verified actor and exact authority, Space key and collection. The existing shared Space keeps its fixed roster. Other browser users with PLC identities on the configured PDS can set up their own private Projects Space. Personal board sign-in requests an OAuth scope limited by `authority=self` to the same Space type, key and collection. Personal grants use the hosted session lifetime. Personal Spaces start owner-only. Browser owners can create and switch between their own private Projects Spaces on this PDS. Creation uses a separate consent flow and persists the board catalog, name and icon. Cross-PDS onboarding and invitations for these Spaces remain separate work.
+On the hosted release, in-flight OAuth transactions are in memory. With `PROJECTS_BROWSER_KEY_B64`, `PROJECTS_MCP_KEY_B64` and `PROJECTS_POLICY_KEY_B64` set, browser sessions, MCP connector refresh tokens and the owner's saved policy grants are sealed with those keys and stored in the Worker's Durable Object storage (`projects-policy-store.internal`), so they survive container replacement and idle shutdown. Without those keys they are in memory and must be reauthorized after a restart. When no saved policy grant exists, the authority must sign in after a container restart to establish its private policy session before any records are read. With a saved grant (**Let agents reconnect after a restart** on the shared board, or the policy toggle on a personal Space), the grant is reattached when the Space is rebuilt and is used whenever the owner's live session cannot answer, so agents keep working without the owner reopening the board. That session can validate policy for up to 30 minutes and is checked on each access. Browser and connector access tokens have the broker's five-minute lifetime. An independently revoked PDS grant fails the next delegation request. Signed Space reads and record creation are bound to the verified actor and exact authority, Space key and collection. The existing shared Space keeps its fixed roster. Other browser users with PLC identities on the configured PDS can set up their own private Projects Space. Personal board sign-in requests an OAuth scope limited by `authority=self` to the same Space type, key and collection. Personal grants use the hosted session lifetime. Personal Spaces start owner-only. Browser owners can create and switch between their own private Projects Spaces on this PDS. Creation uses a separate consent flow and persists the board catalog, name and icon. Cross-PDS onboarding and invitations for these Spaces remain separate work.
 
 ## Returning browsers in local deployments
 
@@ -16,7 +16,7 @@ For an HTTPS fixture or a private single-process deployment, set both `PROJECTS_
 
 Expose `/oauth/atproto/projects-browser-metadata.json` at the app origin for the browser refresh client. Browser consent uses that separate client for normal board access. Setup and MCP continue using their existing clients and lifetimes. The cookie is an opaque HTTPS-only identifier, with a 400-day maximum age. The OAuth token set and DPoP key are encrypted with AES-256-GCM, bound to the cookie fingerprint, PDS, client and exact scopes, and saved atomically after a refresh. One process holds the store lock. Logout removes the local session. An issuer that rejects the refresh grant requires the browser to sign in again. Issuer grant lifetimes, revocation, and browser cookie retention can shorten the session. The inspected vlpds source allows confidential clients up to 730 days from consent and a 91-day rolling refresh interval, with access tokens lasting at most 15 minutes. These are source defaults, not an acceptance result for the deployed issuer. An interrupted issuer rotation can also require a new sign-in.
 
-The owner can reestablish the private policy check by reopening the board after restart. Agents still require their own MCP consent and an active owner policy source. The hosted Cloudflare deployment does not currently mount this store or expose the browser metadata route. Before enabling it there, verify protected durable storage, key handling and same-origin routing. Planner can reuse the encrypted-store and SDK rotation pattern with its own client, scope binding, key and storage namespace.
+The owner can reestablish the private policy check by reopening the board after restart. Agents still require their own MCP consent and an active owner policy source, which a saved policy grant provides. On Cloudflare, the Worker provides this store through Durable Object storage when `PROJECTS_BROWSER_KEY_B64` is set; see the persistence notes below. Planner can reuse the encrypted-store and SDK rotation pattern with its own client, scope binding, key and storage namespace.
 
 ## Connect a coding agent
 
@@ -85,9 +85,12 @@ The public Worker routes do not expose the internal storage endpoint. Keep
 the encryption key across container replacement. A different key requires
 the owner to authorize policy checks again.
 
-The Cloudflare path still needs a hosted container-replacement check,
-including token refresh and revocation, before enabling this secret in
-production.
+Restart behaviour is covered by `saved_owner_policy_survives_a_simulated_restart`
+(Rust) and `tests/projects-policy-worker.mjs` (Durable Object reconstruction).
+After a deploy, confirm it end to end: let the container idle out (ten
+minutes) or redeploy, then call an MCP tool from an agent without reopening the
+board. A revoked grant at the PDS fails the next delegation request and
+requires the owner to authorize again.
 
 ### MCP connector renewal
 
