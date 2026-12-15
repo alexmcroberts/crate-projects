@@ -206,6 +206,17 @@
   [data-theme="dark"] :is(small, .empty, #status, #drawer-status) { color: #cac2dc; }
   [data-theme="dark"] a { color: #c0b1ff; }
 
+  #crafts-panel { margin-top: 20px; }
+  #crafts-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+  #crafts-list article { cursor: pointer; }
+  .craft-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+  .craft-tags span { font-size: 12px; border-radius: 999px; padding: 1px 8px; background: #dcd8ec; }
+  .craft-body { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: #f6f5fa; border-radius: 10px; padding: 12px; max-height: 60vh; overflow: auto; }
+  .craft-links { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+  .craft-links button { font-size: 12px; }
+  .craft-hint { display: block; margin-top: 6px; }
+  [data-theme="dark"] .craft-body { background: #1f1c2b; }
+  [data-theme="dark"] .craft-tags span { background: #3a3550; }
 </style>
 </head>
 <body>
@@ -440,6 +451,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
         <div id="archived-list"></div>
       </section>
     </div>
+    <section id="crafts-panel" class="lane" aria-labelledby="crafts-heading">
+      <div class="lane-heading"><h2 id="crafts-heading">Crafts</h2><output id="crafts-count"></output></div>
+      <p class="empty">Runbooks, procedures and agent skills shared with everyone on this board.</p>
+      <button id="add-craft" type="button" hidden>New craft</button>
+      <div id="crafts-list"></div>
+    </section>
   </div>
   <section id="settings-page" aria-labelledby="settings-title" hidden>
     <a id="settings-back" href="/">← Back to board</a>
@@ -628,7 +645,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     };
     button.onclick = () => openDetails(key);
     const detail = document.createElement('div');
-    cardDetails.set(key, {title, content: detail});
+    cardDetails.set(key, {title, content: detail, card});
     return {card, detail};
   }
 
@@ -1014,6 +1031,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
       collapse.setAttribute('aria-label', collapse.textContent + ' ' + style.label);
     }
     renderFuture(snapshot, viewer);
+    renderCrafts(snapshot);
     for (const lane of document.querySelectorAll('.cards')) {
       const count = lane.childElementCount;
       lane.previousElementSibling.querySelector('output').textContent = count;
@@ -1023,6 +1041,141 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
       if (cardDetails.has(drawerKey)) openDetails(drawerKey);
       else drawer.close();
     }
+  }
+
+  function craftTags(parent, tags) {
+    const list = add(parent, 'div');
+    list.className = 'craft-tags';
+    for (const tag of tags ?? []) add(list, 'span', tag);
+  }
+
+  function craftForm(snapshot, name, craft) {
+    const form = document.createElement('form');
+    const field = (label, tag = 'input') => add(add(form, 'label', label), tag);
+    const slug = field('Name (lowercase-with-dashes)');
+    slug.required = true;
+    slug.pattern = '[a-z0-9-]{1,64}';
+    slug.value = name ?? '';
+    slug.readOnly = Boolean(name);
+    const description = field('Description');
+    description.required = true;
+    description.maxLength = 1024;
+    description.value = craft?.description ?? '';
+    const tags = field('Tags (comma separated)');
+    tags.value = (craft?.tags ?? []).join(', ');
+    const version = field('Version');
+    version.required = true;
+    version.maxLength = 32;
+    version.value = craft?.version ?? '1';
+    const body = field('Instructions (markdown)', 'textarea');
+    body.required = true;
+    body.rows = 14;
+    body.maxLength = 32768;
+    body.value = craft?.body ?? '';
+    const note = field('What changed (optional)');
+    note.maxLength = 4096;
+    const save = add(form, 'button', name ? 'Save revision' : 'Create craft');
+    form.onsubmit = async event => {
+      event.preventDefault();
+      save.disabled = true;
+      const operation = {
+        action: 'save_craft', name: slug.value.trim(), description: description.value.trim(),
+        tags: tags.value.split(',').map(tag => tag.trim().toLowerCase()).filter(Boolean),
+        version: version.value.trim(), body: body.value,
+      };
+      if (note.value.trim()) operation.note = note.value.trim();
+      const saved = await refresh({revision: snapshot.revision, request_id: crypto.randomUUID(), operation}, 'Craft saved.');
+      save.disabled = false;
+      if (saved && !name) openDetails('craft:' + operation.name);
+    };
+    return form;
+  }
+
+  function craftLinkKeys(snapshot, name) {
+    const links = [];
+    for (const [id, stream] of Object.entries(snapshot.workstreams ?? {})) {
+      if ((stream.crafts ?? []).includes(name)) links.push(['stream:' + id, stream.title]);
+    }
+    for (const [id, item] of Object.entries(snapshot.future ?? {})) {
+      if ((item.crafts ?? []).includes(name)) links.push(['idea:' + id, item.title]);
+    }
+    return links;
+  }
+
+  function addCraftLinks(snapshot, kind, id, names) {
+    const details = cardDetails.get((kind === 'workstream' ? 'stream:' : 'idea:') + id);
+    if (!details) return;
+    const crafts = snapshot.crafts ?? {};
+    if (!names.length && !(snapshot.can_edit_crafts && Object.keys(crafts).length)) return;
+    const row = document.createElement('div');
+    row.className = 'craft-links';
+    add(row, 'strong', 'Crafts:');
+    for (const name of names) {
+      const open = add(row, 'button', name);
+      open.type = 'button';
+      open.onclick = () => openDetails('craft:' + name);
+    }
+    if (snapshot.can_edit_crafts) {
+      const unlinked = Object.keys(crafts).filter(name => !names.includes(name));
+      const choose = add(row, 'select');
+      choose.setAttribute('aria-label', 'Link a craft');
+      add(choose, 'option', 'Link a craft…').value = '';
+      for (const name of unlinked) add(choose, 'option', name).value = name;
+      choose.hidden = !unlinked.length;
+      choose.onchange = () => choose.value && refresh({
+        revision: snapshot.revision, request_id: crypto.randomUUID(),
+        operation: {action: 'link_craft', craft: choose.value, kind, id, linked: true},
+      }, 'Craft linked.');
+    }
+    details.content.prepend(row);
+    if (names.length) add(details.card, 'small', 'Crafts: ' + names.join(', ')).className = 'craft-hint';
+  }
+
+  function renderCrafts(snapshot) {
+    const crafts = Object.entries(snapshot.crafts ?? {});
+    const list = element('crafts-list');
+    list.replaceChildren();
+    element('crafts-count').textContent = crafts.length;
+    const create = element('add-craft');
+    create.hidden = !snapshot.can_edit_crafts;
+    create.onclick = () => {
+      cardDetails.set('craft:new', {title: 'New craft', content: craftForm(snapshot)});
+      openDetails('craft:new');
+    };
+    for (const [name, craft] of crafts) {
+      const {card, detail} = newCard(list, 'craft:' + name, name);
+      add(card, 'p', craft.description);
+      craftTags(card, craft.tags);
+      add(card, 'small', 'v' + craft.version + ' · ' + craft.revisions.length + ' revision' + (craft.revisions.length === 1 ? '' : 's'));
+      add(detail, 'p', craft.description);
+      craftTags(detail, craft.tags);
+      add(detail, 'small', 'Version ' + craft.version);
+      add(detail, 'div', craft.body).className = 'craft-body';
+      const links = craftLinkKeys(snapshot, name);
+      if (links.length) {
+        const row = add(detail, 'div');
+        row.className = 'craft-links';
+        add(row, 'strong', 'Linked from:');
+        for (const [key, title] of links) {
+          const open = add(row, 'button', title);
+          open.type = 'button';
+          open.onclick = () => openDetails(key);
+        }
+      }
+      const history = add(detail, 'details');
+      add(history, 'summary', 'Revision history');
+      const entries = add(history, 'ol');
+      for (const entry of craft.revisions) {
+        add(entries, 'li', 'v' + entry.version + ' by ' + labelFor(snapshot, entry.author) + ' · ' + new Date(entry.at).toLocaleString() + (entry.note ? ' — ' + entry.note : ''));
+      }
+      if (snapshot.can_edit_crafts) {
+        const edit = add(detail, 'details');
+        add(edit, 'summary', 'Edit craft');
+        edit.append(craftForm(snapshot, name, craft));
+      }
+    }
+    for (const [id, stream] of Object.entries(snapshot.workstreams ?? {})) addCraftLinks(snapshot, 'workstream', id, stream.crafts ?? []);
+    for (const [id, item] of Object.entries(snapshot.future ?? {})) addCraftLinks(snapshot, 'idea', id, item.crafts ?? []);
   }
 
   function labelFor(snapshot, did) {

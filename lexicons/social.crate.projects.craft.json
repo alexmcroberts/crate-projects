@@ -1,0 +1,55 @@
+{
+  "lexicon": 1,
+  "id": "social.crate.projects.craft",
+  "description": "Lasting team know-how (runbook, procedure or agent skill) kept on a Projects board. The shape follows CRAFT.md from the Craft Sharing Protocol: a markdown body plus name, description, tags and version frontmatter. Crafts are written through social.crate.projects.event operations, so history is the board's event log.",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": ["description", "tags", "version", "body", "revisions"],
+      "properties": {
+        "description": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "tags": { "type": "array", "maxLength": 16, "items": { "type": "string", "maxLength": 32 } },
+        "version": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 32768, "description": "Markdown instructions without frontmatter." },
+        "revisions": { "type": "array", "items": { "type": "ref", "ref": "#revision" } }
+      }
+    },
+    "revision": {
+      "type": "object",
+      "required": ["version", "board_revision", "author", "at"],
+      "properties": {
+        "version": { "type": "string" },
+        "board_revision": { "type": "integer", "minimum": 2, "description": "Board revision produced by the save_craft event." },
+        "note": { "type": "string", "maxLength": 4096 },
+        "author": { "type": "string", "format": "did" },
+        "at": { "type": "string", "format": "datetime" }
+      }
+    },
+    "saveCraft": {
+      "type": "object",
+      "description": "Event operation that creates a craft or records a new revision. The craft name is its key.",
+      "required": ["action", "name", "description", "version", "body"],
+      "properties": {
+        "action": { "type": "string", "const": "save_craft" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Lowercase letters, digits and dashes." },
+        "description": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "tags": { "type": "array", "maxLength": 16, "items": { "type": "string", "maxLength": 32 } },
+        "version": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 32768 },
+        "note": { "type": "string", "maxLength": 4096 }
+      }
+    },
+    "linkCraft": {
+      "type": "object",
+      "description": "Event operation that links or unlinks a craft from a workstream or future item.",
+      "required": ["action", "craft", "kind", "id", "linked"],
+      "properties": {
+        "action": { "type": "string", "const": "link_craft" },
+        "craft": { "type": "string" },
+        "kind": { "type": "string", "enum": ["workstream", "idea"] },
+        "id": { "type": "string" },
+        "linked": { "type": "boolean" }
+      }
+    }
+  }
+}

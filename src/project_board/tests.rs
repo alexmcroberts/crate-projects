@@ -459,3 +459,192 @@ async fn list_items_filters_by_status_owner_and_claimer() {
         Vec::<String>::new()
     );
 }
+
+async fn call(mcp: &Mcp<Store>, name: &str, input: Value) -> Result<Value, Error> {
+    mcp.call(name, input).await.unwrap()
+}
+
+#[tokio::test]
+async fn crafts_are_revised_idempotently_and_linked_from_board_cards() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("private");
+    Store::init(&path).unwrap();
+    let data: Value =
+        serde_json::from_slice(&std::fs::read(path.join("board.json")).unwrap()).unwrap();
+    let token = |index: usize| data["members"][index]["token"].as_str().unwrap();
+    let agent = Mcp {
+        store: Store::open(&path).unwrap(),
+        token: token(1).into(),
+    };
+    let outsider = Mcp {
+        store: Store::open(&path).unwrap(),
+        token: token(2).into(),
+    };
+    let save = |revision: u64, request: &str, version: &str, body: &str| {
+        json!({
+            "board": "crate", "revision": revision, "request_id": request,
+            "craft": {
+                "name": "attie-maintenance", "description": "Keep Attie healthy.",
+                "tags": ["ops", "attie", "ops"], "version": version, "body": body,
+                "note": "First pass."
+            }
+        })
+    };
+
+    let first = call(
+        &agent,
+        "save_craft",
+        save(1, "craft-1", "1.0.0", "# Steps\n1. Check logs."),
+    )
+    .await
+    .unwrap();
+    assert_eq!(first["revision"], 2);
+    assert_eq!(
+        first["crafts"]["attie-maintenance"]["tags"],
+        json!(["attie", "ops"])
+    );
+    assert!(first["crafts"]["attie-maintenance"].get("body").is_none());
+    let retried = call(
+        &agent,
+        "save_craft",
+        save(1, "craft-1", "1.0.0", "# Steps\n1. Check logs."),
+    )
+    .await
+    .unwrap();
+    assert_eq!(retried["revision"], 2);
+    assert_eq!(
+        call(
+            &agent,
+            "save_craft",
+            save(1, "craft-1", "9.9.9", "Different")
+        )
+        .await,
+        Err(Error::Conflict)
+    );
+    assert_eq!(
+        call(&agent, "save_craft", save(1, "craft-2", "1.0.1", "Stale")).await,
+        Err(Error::Conflict)
+    );
+    call(
+        &agent,
+        "save_craft",
+        save(
+            2,
+            "craft-2",
+            "1.1.0",
+            "# Steps\n1. Check logs.\n2. Restart.",
+        ),
+    )
+    .await
+    .unwrap();
+
+    let mut bad = save(3, "craft-bad", "1.2.0", "x");
+    bad["craft"]["name"] = json!("Not A Slug");
+    assert_eq!(call(&agent, "save_craft", bad).await, Err(Error::Invalid));
+    let mut injected = save(3, "craft-bad", "1.2.0", "x");
+    injected["craft"]["action"] = json!("answer");
+    assert!(agent.call("save_craft", injected).await.is_err());
+
+    let linked = call(
+        &agent,
+        "link_craft",
+        json!({"board":"crate","revision":3,"request_id":"link-1","craft":"attie-maintenance","kind":"workstream","id":"crate-api"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        linked["workstreams"]["crate-api"]["crafts"],
+        json!(["attie-maintenance"])
+    );
+    assert_eq!(
+        call(
+            &agent,
+            "link_craft",
+            json!({"board":"crate","revision":4,"craft":"missing","kind":"workstream","id":"crate-api"}),
+        )
+        .await,
+        Err(Error::Missing)
+    );
+
+    let read = call(
+        &agent,
+        "read_craft",
+        json!({"board":"crate","craft":"attie-maintenance"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(read["version"], "1.1.0");
+    assert_eq!(read["revisions"].as_array().unwrap().len(), 2);
+    assert_eq!(read["revisions"][0]["version"], "1.0.0");
+    assert_eq!(read["revisions"][1]["board_revision"], 3);
+    assert_eq!(read["linked_from"][0]["id"], "crate-api");
+    assert!(read["craft_md"].as_str().unwrap().starts_with(
+        "---\nname: attie-maintenance\ndescription: \"Keep Attie healthy.\"\ntags: [attie, ops]\nversion: \"1.1.0\"\n---\n\n# Steps"
+    ));
+
+    let listed = call(&agent, "list_crafts", json!({"board":"crate","tag":"ops"}))
+        .await
+        .unwrap();
+    assert_eq!(listed["crafts"][0]["name"], "attie-maintenance");
+    assert_eq!(listed["crafts"][0]["revisions"], 2);
+    let none = call(
+        &agent,
+        "list_crafts",
+        json!({"board":"crate","tag":"billing"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(none["crafts"], json!([]));
+    let board = call(&agent, "read_board", json!({"board":"crate"}))
+        .await
+        .unwrap();
+    assert!(board["crafts"]["attie-maintenance"].get("body").is_none());
+
+    assert_eq!(
+        call(
+            &outsider,
+            "read_craft",
+            json!({"board":"crate","craft":"attie-maintenance"})
+        )
+        .await,
+        Err(Error::Missing)
+    );
+    let other = call(&outsider, "list_crafts", json!({"board":"other"}))
+        .await
+        .unwrap();
+    assert_eq!(other["crafts"], json!([]));
+}
+
+#[test]
+fn future_agents_read_crafts_but_cannot_change_them() {
+    use store::{Member, Role, seed};
+    let human = Member::demo("Human", Role::Human);
+    let future = Member::demo("Future", Role::FutureAgent);
+    let outsider = Member::demo("Outsider", Role::Human);
+    let (human_token, future_token) = (human.token.clone(), future.token.clone());
+    let mut state = seed::state(human, future, outsider);
+    let save = |revision| {
+        serde_json::from_value::<Change>(json!({
+            "revision": revision, "operation": {
+                "action": "save_craft", "name": "release", "description": "Ship it.",
+                "version": "1", "body": "Run the release checklist."
+            }
+        }))
+        .unwrap()
+    };
+    let at = || "2026-12-15T00:00:00Z".to_owned();
+    assert_eq!(
+        state.access(&future_token, "crate", Some(save(1)), at()),
+        Err(Error::Forbidden)
+    );
+    let saved = state
+        .access(&human_token, "crate", Some(save(1)), at())
+        .unwrap();
+    assert_eq!(saved["can_edit_crafts"], true);
+    let seen = state.access(&future_token, "crate", None, at()).unwrap();
+    assert_eq!(seen["can_edit_crafts"], false);
+    assert_eq!(
+        seen["crafts"]["release"]["body"],
+        "Run the release checklist."
+    );
+}

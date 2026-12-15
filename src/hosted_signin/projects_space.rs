@@ -1825,6 +1825,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn crafts_are_space_events_that_replay_for_board_members() {
+        let space = ProjectsSpace::new(
+            authority(),
+            "projects",
+            "https://pds.example",
+            profile(Role::Human),
+        )
+        .unwrap();
+        *space.fixture_records.lock().unwrap() = Some(vec![]);
+        let uri = space.space.to_string();
+        let call: Call = Arc::new(move |nsid, _, _| {
+            let value = match nsid {
+                "com.atproto.space.listSpaces" => {
+                    return Box::pin(async { Err(BoardError::Missing) });
+                }
+                "com.atproto.space.getSpace" => json!({
+                    "space": uri, "policy": {"$type": "com.atproto.memberspace.policy",
+                    "publicRead": false, "publicWrite": false, "publishPolicy": false, "publishMembers": false},
+                }),
+                "com.atproto.space.getDelegationToken" => json!({"token": "fixture"}),
+                _ => Value::Null,
+            };
+            Box::pin(async move { Ok(value) })
+        });
+        let owner = space.bind_call(authority().into(), false, call).unwrap();
+        owner.bootstrap_catalog("First board").await.unwrap();
+        owner.activate_owner().await.unwrap();
+        let save: Change = serde_json::from_value(json!({
+            "revision": 1, "request_id": "craft-1", "operation": {
+                "action": "save_craft", "name": "attie-maintenance",
+                "description": "Keep Attie healthy.", "tags": ["ops"],
+                "version": "1.0.0", "body": "Check the logs first."
+            }
+        }))
+        .unwrap();
+        owner.access("crate", Some(save)).await.unwrap();
+        let rows = space.fixture_records.lock().unwrap().clone().unwrap();
+        let event = rows.iter().find(|row| row.rkey == "crate-1").unwrap();
+        assert_eq!(event.collection, COLLECTION);
+        assert_eq!(
+            event.value["event"]["change"]["operation"]["action"],
+            "save_craft"
+        );
+        let replayed = owner.access("crate", None).await.unwrap();
+        assert_eq!(replayed["revision"], 2);
+        assert_eq!(
+            replayed["crafts"]["attie-maintenance"]["revisions"][0]["author"],
+            authority()
+        );
+    }
+
+    #[tokio::test]
     async fn projects_requires_the_exact_private_space_before_sync() {
         assert!(
             ProjectsSpace::new(

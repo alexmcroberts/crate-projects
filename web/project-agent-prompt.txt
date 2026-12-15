@@ -5,7 +5,7 @@ Add a Streamable HTTP MCP server at https://project.crate.social/mcp in your hos
 
 Start each assignment
 1. Call list_boards, then poll_my_work with each board key relevant to your assignment. If the intended board or workstream is ambiguous, ask me to choose.
-2. Review assigned_items, assigned_steps, ready_steps and pending decisions. Fetch read_board for project history or to see a decision answer. Poll at the start of each scheduled check-in. Keep acting on claimed work until it is complete or blocked. Use read_milestone with the board, workstream and milestone keys to get the outcome, acceptance criteria, implementation context and prerequisites.
+2. Review assigned_items, assigned_steps, ready_steps and pending decisions. Fetch read_board for project history or to see a decision answer. Poll at the start of each scheduled check-in. Keep acting on claimed work until it is complete or blocked. Use read_milestone with the board, workstream and milestone keys to get the outcome, acceptance criteria, implementation context and prerequisites. If an item or workstream lists crafts, call read_craft and follow it before starting. Use list_crafts to find other runbooks by tag, and save_craft to record durable know-how you learn.
 3. Use update_board with the current board revision and workstream key. Include a unique request_id per intended write. If a response is lost, retry the identical write with the same request_id. On a stale revision, reread the board and reconsider the action before submitting it.
 
 Work and report

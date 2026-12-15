@@ -29,7 +29,7 @@
         "revision": { "type": "integer", "minimum": 1 },
         "request_id": { "type": "string" },
         "workstream": { "type": "string" },
-        "operation": { "type": "unknown", "description": "An action-tagged Projects operation. For set_profile and move_item, use the fields in #spaceProfile and #moveItem." }
+        "operation": { "type": "unknown", "description": "An action-tagged Projects operation. For set_profile and move_item, use the fields in #spaceProfile and #moveItem. For save_craft and link_craft, use social.crate.projects.craft#saveCraft and #linkCraft." }
       }
     },
     "spaceProfile": {

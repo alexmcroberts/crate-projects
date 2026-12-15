@@ -355,6 +355,128 @@ fn list_items(board: &Value, filter: &ItemFilter) -> Value {
     json!({"board": filter.board, "revision": board["revision"], "items": items})
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CraftFilter {
+    board: String,
+    #[serde(default)]
+    tag: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CraftKey {
+    board: String,
+    craft: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CraftWrite {
+    board: String,
+    revision: u64,
+    #[serde(default)]
+    request_id: Option<String>,
+    craft: Value,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CraftLink {
+    board: String,
+    revision: u64,
+    #[serde(default)]
+    request_id: Option<String>,
+    craft: String,
+    kind: Value,
+    id: String,
+    #[serde(default = "linked")]
+    linked: bool,
+}
+
+fn linked() -> bool {
+    true
+}
+
+fn craft_change(
+    revision: u64,
+    request_id: Option<String>,
+    mut operation: Value,
+    action: &str,
+) -> Result<Change, ErrorData> {
+    let invalid = || ErrorData::invalid_params("Invalid craft arguments", None);
+    let fields = operation.as_object_mut().ok_or_else(invalid)?;
+    if fields.contains_key("action") {
+        return Err(invalid());
+    }
+    fields.insert("action".into(), json!(action));
+    serde_json::from_value(
+        json!({"revision": revision, "request_id": request_id, "operation": operation}),
+    )
+    .map_err(|_| invalid())
+}
+
+fn craft_summary(name: &str, craft: &Value) -> Value {
+    let latest = craft["revisions"].as_array().and_then(|list| list.last());
+    json!({
+        "name": name,
+        "description": craft["description"],
+        "tags": craft["tags"],
+        "version": craft["version"],
+        "revisions": craft["revisions"].as_array().map_or(0, Vec::len),
+        "updated_by": latest.map(|entry| &entry["author"]),
+        "updated_at": latest.map(|entry| &entry["at"]),
+    })
+}
+
+fn craft_links(board: &Value, name: &str) -> Vec<Value> {
+    let mut links = Vec::new();
+    for (kind, field) in [("workstream", "workstreams"), ("idea", "future")] {
+        if let Some(cards) = board[field].as_object() {
+            for (id, card) in cards {
+                if card["crafts"]
+                    .as_array()
+                    .is_some_and(|list| list.iter().any(|entry| entry == name))
+                {
+                    links.push(json!({"kind": kind, "id": id, "title": card["title"]}));
+                }
+            }
+        }
+    }
+    links
+}
+
+/// Renders a craft in the CRAFT.md shape: YAML-style frontmatter plus body.
+fn craft_markdown(name: &str, craft: &Value) -> String {
+    let quote = |value: &Value| {
+        serde_json::to_string(value.as_str().unwrap_or_default()).unwrap_or_default()
+    };
+    let tags = craft["tags"]
+        .as_array()
+        .map(|tags| {
+            tags.iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .unwrap_or_default();
+    format!(
+        "---\nname: {name}\ndescription: {}\ntags: [{tags}]\nversion: {}\n---\n\n{}",
+        quote(&craft["description"]),
+        quote(&craft["version"]),
+        craft["body"].as_str().unwrap_or_default()
+    )
+}
+
+fn without_craft_bodies(mut board: Value) -> Value {
+    if let Some(crafts) = board["crafts"].as_object_mut() {
+        for (name, craft) in crafts.iter_mut() {
+            *craft = craft_summary(name, craft);
+        }
+    }
+    board
+}
+
 fn milestone_context(board: &Value, key: &MilestoneKey) -> Result<Value, Error> {
     let project = board["workstreams"]
         .get(&key.workstream)
@@ -462,6 +584,54 @@ impl<B: BoardAccess> ServerHandler for Mcp<B> {
                 }),
             ),
             tool(
+                "list_crafts",
+                "List the board's crafts: lasting runbooks, procedures and agent skills shared with board members. Optionally filter by tag. Read a relevant craft before starting linked work.",
+                json!({
+                    "type":"object","properties":{"board":{"type":"string"},"tag":{"type":"string"}},"required":["board"],"additionalProperties":false
+                }),
+            ),
+            tool(
+                "read_craft",
+                "Read one craft's markdown body, CRAFT.md frontmatter, revision history and the board items that link to it.",
+                json!({
+                    "type":"object","properties":{"board":{"type":"string"},"craft":{"type":"string"}},"required":["board","craft"],"additionalProperties":false
+                }),
+            ),
+            tool(
+                "save_craft",
+                "Create or revise a craft. Saving an existing name records a new revision. Use the current board revision and a unique request_id; retry a lost write with the same request_id.",
+                json!({
+                    "type":"object","properties":{
+                        "board":{"type":"string"},
+                        "revision":{"type":"integer","minimum":1},
+                        "request_id":{"type":"string","pattern":"^[a-z0-9-]{1,64}$"},
+                        "craft":{"type":"object","properties":{
+                            "name":{"type":"string","pattern":"^[a-z0-9-]{1,64}$"},
+                            "description":{"type":"string","maxLength":1024},
+                            "tags":{"type":"array","maxItems":16,"items":{"type":"string","pattern":"^[a-z0-9-]{1,32}$"}},
+                            "version":{"type":"string","maxLength":32},
+                            "body":{"type":"string","description":"Markdown instructions, without frontmatter.","maxLength":store::MAX_CRAFT_BODY},
+                            "note":{"type":"string","description":"What changed in this revision."}
+                        },"required":["name","description","version","body"],"additionalProperties":false}
+                    },"required":["board","revision","craft"],"additionalProperties":false
+                }),
+            ),
+            tool(
+                "link_craft",
+                "Link a craft to a workstream or future item so whoever picks up that work reads it first. Set linked to false to remove the link.",
+                json!({
+                    "type":"object","properties":{
+                        "board":{"type":"string"},
+                        "revision":{"type":"integer","minimum":1},
+                        "request_id":{"type":"string","pattern":"^[a-z0-9-]{1,64}$"},
+                        "craft":{"type":"string"},
+                        "kind":{"enum":["workstream","idea"]},
+                        "id":{"type":"string"},
+                        "linked":{"type":"boolean"}
+                    },"required":["board","revision","craft","kind","id"],"additionalProperties":false
+                }),
+            ),
+            tool(
                 "update_board",
                 "Update plans, progress, timeline, checklist, decisions or future items. Use future/add with no owner to queue unassigned work for any participant, or with your own DID to capture an idea. Use future/claim to take an unassigned item and future/unclaim to release one you own. Use future/assign to hand an item you own to a board human for input. A human can assign an unowned item or one they own to any board participant. Use the current revision from read_board.",
                 json!({
@@ -504,8 +674,21 @@ impl<B: BoardAccess> ServerHandler for Mcp<B> {
         _: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let input = Value::Object(request.arguments.unwrap_or_default());
+        let result = self.call(request.name.as_ref(), input).await?;
+        Ok(match result {
+            Ok(value) => CallToolResult::structured(value),
+            Err(error) => {
+                CallToolResult::error(vec![rmcp::model::ContentBlock::text(message(error))])
+            }
+        }
+        .into())
+    }
+}
+
+impl<B: BoardAccess> Mcp<B> {
+    async fn call(&self, name: &str, input: Value) -> Result<Result<Value, Error>, ErrorData> {
         let invalid = |_| ErrorData::invalid_params("Invalid project board arguments", None);
-        let result = match request.name.as_ref() {
+        let result = match name {
             "list_boards" if input.as_object().is_some_and(|args| args.is_empty()) => {
                 self.store.access(&self.token, "", None).await
             }
@@ -583,7 +766,79 @@ impl<B: BoardAccess> ServerHandler for Mcp<B> {
             }
             "read_board" => {
                 let args: BoardKey = serde_json::from_value(input).map_err(invalid)?;
-                self.store.access(&self.token, &args.board, None).await
+                self.store
+                    .access(&self.token, &args.board, None)
+                    .await
+                    .map(without_craft_bodies)
+            }
+            "list_crafts" => {
+                let args: CraftFilter = serde_json::from_value(input).map_err(invalid)?;
+                self.store
+                    .access(&self.token, &args.board, None)
+                    .await
+                    .map(|board| {
+                        let crafts: Vec<_> = board["crafts"]
+                            .as_object()
+                            .into_iter()
+                            .flatten()
+                            .filter(|(_, craft)| {
+                                args.tag.as_ref().is_none_or(|tag| {
+                                    craft["tags"]
+                                        .as_array()
+                                        .is_some_and(|tags| tags.iter().any(|entry| entry == tag))
+                                })
+                            })
+                            .map(|(name, craft)| {
+                                let mut summary = craft_summary(name, craft);
+                                summary["linked_from"] = json!(craft_links(&board, name));
+                                summary
+                            })
+                            .collect();
+                        json!({"board": args.board, "revision": board["revision"], "can_edit_crafts": board["can_edit_crafts"], "crafts": crafts})
+                    })
+            }
+            "read_craft" => {
+                let args: CraftKey = serde_json::from_value(input).map_err(invalid)?;
+                self.store
+                    .access(&self.token, &args.board, None)
+                    .await
+                    .and_then(|board| {
+                        let craft = board["crafts"].get(&args.craft).ok_or(Error::Missing)?;
+                        Ok(json!({
+                            "board": args.board,
+                            "revision": board["revision"],
+                            "name": args.craft,
+                            "description": craft["description"],
+                            "tags": craft["tags"],
+                            "version": craft["version"],
+                            "body": craft["body"],
+                            "craft_md": craft_markdown(&args.craft, craft),
+                            "revisions": craft["revisions"],
+                            "linked_from": craft_links(&board, &args.craft),
+                        }))
+                    })
+            }
+            "save_craft" => {
+                let args: CraftWrite = serde_json::from_value(input).map_err(invalid)?;
+                let change =
+                    craft_change(args.revision, args.request_id, args.craft, "save_craft")?;
+                self.store
+                    .access(&self.token, &args.board, Some(change))
+                    .await
+                    .map(without_craft_bodies)
+            }
+            "link_craft" => {
+                let args: CraftLink = serde_json::from_value(input).map_err(invalid)?;
+                let change = craft_change(
+                    args.revision,
+                    args.request_id,
+                    json!({"craft": args.craft, "kind": args.kind, "id": args.id, "linked": args.linked}),
+                    "link_craft",
+                )?;
+                self.store
+                    .access(&self.token, &args.board, Some(change))
+                    .await
+                    .map(without_craft_bodies)
             }
             "update_board" => {
                 let args: BoardChange = serde_json::from_value(input).map_err(invalid)?;
@@ -598,12 +853,6 @@ impl<B: BoardAccess> ServerHandler for Mcp<B> {
                 ));
             }
         };
-        Ok(match result {
-            Ok(value) => CallToolResult::structured(value),
-            Err(error) => {
-                CallToolResult::error(vec![rmcp::model::ContentBlock::text(message(error))])
-            }
-        }
-        .into())
+        Ok(result)
     }
 }
