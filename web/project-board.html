@@ -1908,6 +1908,16 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
       save.disabled = false;
     };
 
+    if (oauth) {
+      const deletion = add(content, 'section');
+      deletion.className = 'space-setup';
+      add(deletion, 'h3', 'Delete this Space');
+      add(deletion, 'p', 'Sign in to your Space host as the owner. On Crate, open the Space under “Spaces you run”, select Manage in Members, and approve Allow managing if prompted. Then choose Delete space and enter the exact Space key.');
+      add(deletion, 'p', 'This permanently removes the Space and your records in it. Other members’ records stay in their own repositories.');
+      if (location.origin === 'https://project.crate.social') {
+        add(deletion, 'a', 'Open Your Spaces on Crate').href = 'https://pds.crate.social/account/spaces';
+      }
+    }
   }
 
   element('agent-connect').onclick = async () => {
