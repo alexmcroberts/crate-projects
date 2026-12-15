@@ -125,3 +125,16 @@ Add or revise unclaimed steps with `save_step`. Each step has a bounded `change`
 Set a new `request_id` per write. Retrying the exact request under the same identity returns the current board without applying the mutation twice. Reusing that ID with another payload or competing with a stale revision is rejected. The browser can answer planning decisions in Needs Brittany. Use the MCP tools for the milestone and step workflow.
 
 Run the MCP-only walkthrough with `node tests/project-board-walkthrough.cjs planning <binary> <snapshot.json>`. Run the three-principal Chrome walkthrough with the same command using `daily` as the first argument and `CRATE_BOARD_PLAYWRIGHT` pointing at Playwright if needed. Both tests work in scratch data. The planning transcript uses synthetic evidence URLs and does not establish hosted Book Club acceptance.
+
+## Crafts
+
+Crafts hold the board's lasting know-how: runbooks, procedures and agent skills. Board items track work; crafts hold how to do it. A craft lives on its board, in the same private Space and event log as the rest of the board, so it is shared with exactly the board's members.
+
+Each craft follows the CRAFT.md shape from the [Craft Sharing Protocol](https://github.com/brittanyellich/crate-projects/pull/2) by Alex McRoberts: a markdown body plus `name`, `description`, `tags` and `version` frontmatter. Keeping that shape means a future adapter can map crafts to CSP. This is a deliberately small subset; it does not implement CSP's discovery, signing or separate sign-in.
+
+- `list_crafts` lists a board's crafts, optionally filtered by `tag`, with the cards that link to each.
+- `read_craft` returns the body, a rendered `craft_md`, the revision history and the linked cards.
+- `save_craft` creates a craft or records a new revision. It takes the current board `revision` and a `request_id`; retrying an identical write with the same `request_id` is a no-op.
+- `link_craft` links (or with `linked: false`, unlinks) a craft from a workstream (`kind: "workstream"`) or future item (`kind: "idea"`).
+
+Every board member can read crafts. Humans and agents can save and link them; future agents can only read. The check lives in `can_edit_crafts` in `src/project_board/store.rs`. Each save is a `social.crate.projects.event` record, so revision history and authorship come from the signed event log. In the browser, crafts appear below the lanes, and linked crafts appear on each card and in its details.

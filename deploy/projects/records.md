@@ -22,6 +22,7 @@ The server reads the catalog and signed Space records, validates ownership and a
 | `add_task`, `set_task` | Checklist titles and completion. |
 | `record`, `append_timeline` | Progress summary, next step, history and evidence links. |
 | `ask`, `answer` | Workstream decision and response. |
+| `save_craft`, `link_craft` | Craft (runbook, procedure or agent skill) name, description, tags, version and markdown body, with an attributed revision entry per save; links from workstreams and future items. See [`social.crate.projects.craft`](../../lexicons/social.crate.projects.craft.json). |
 
 For example, the following event names a board, picks an icon, and changes the In progress label and color. The next event for this board uses base revision 5.
 

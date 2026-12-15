@@ -54,6 +54,7 @@ pub(in crate::project_board) fn state(human: Member, agent: Member, outsider: Me
                 Workstream {
                     archived: false,
                     title: title.into(),
+                    crafts: Vec::new(),
                     checklist: BTreeMap::from([
                         (
                             "initial-review".into(),
@@ -108,6 +109,7 @@ pub(in crate::project_board) fn state(human: Member, agent: Member, outsider: Me
                 revision: 1,
                 future: BTreeMap::new(),
                 requests: BTreeMap::new(),
+                crafts: BTreeMap::new(),
                 streams,
             },
         ),
@@ -121,6 +123,7 @@ pub(in crate::project_board) fn state(human: Member, agent: Member, outsider: Me
                 revision: 1,
                 future: BTreeMap::new(),
                 requests: BTreeMap::new(),
+                crafts: BTreeMap::new(),
                 streams: BTreeMap::new(),
             },
         ),
@@ -134,6 +137,7 @@ pub(in crate::project_board) fn state(human: Member, agent: Member, outsider: Me
                 revision: 1,
                 future: BTreeMap::new(),
                 requests: BTreeMap::new(),
+                crafts: BTreeMap::new(),
                 streams: BTreeMap::new(),
             },
         ),
@@ -225,6 +229,7 @@ pub(in crate::project_board) fn daily(
                     timeline: Vec::new(),
                     plan,
                     decisions,
+                    crafts: Vec::new(),
                     checklist: BTreeMap::new(),
                     completed: 0,
                     total: 0,
@@ -247,6 +252,7 @@ pub(in crate::project_board) fn daily(
                 claimed_by: None,
                 status: FutureStatus::Queued,
                 updates: Vec::new(),
+                crafts: Vec::new(),
             };
             item.update(idea.note, attribution());
             Ok((id, item))
@@ -267,6 +273,7 @@ pub(in crate::project_board) fn daily(
             streams,
             future,
             requests: BTreeMap::new(),
+            crafts: BTreeMap::new(),
         },
     )]);
     let credentials = members

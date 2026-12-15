@@ -55,6 +55,29 @@ pub(crate) struct Board {
     future: BTreeMap<String, FutureItem>,
     #[serde(default)]
     requests: BTreeMap<String, String>,
+    #[serde(default)]
+    crafts: BTreeMap<String, Craft>,
+}
+
+/// Lasting team know-how (runbooks, procedures, agent skills) in the CRAFT.md
+/// shape: markdown body plus name, description, tags and version frontmatter.
+#[derive(Serialize, Deserialize)]
+pub(super) struct Craft {
+    description: String,
+    tags: Vec<String>,
+    version: String,
+    body: String,
+    revisions: Vec<CraftRevision>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct CraftRevision {
+    version: String,
+    board_revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
+    #[serde(flatten)]
+    attribution: Attribution,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -67,6 +90,8 @@ pub(super) struct Workstream {
     pub plan: Plan,
     pub decisions: Vec<Decision>,
     pub checklist: BTreeMap<String, Task>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crafts: Vec<String>,
     pub completed: usize,
     pub total: usize,
 }
@@ -84,6 +109,8 @@ struct WorkstreamData {
     pub decisions: Vec<Decision>,
     #[serde(default)]
     checklist: BTreeMap<String, Task>,
+    #[serde(default)]
+    crafts: Vec<String>,
 }
 
 impl From<WorkstreamData> for Workstream {
@@ -98,6 +125,7 @@ impl From<WorkstreamData> for Workstream {
             plan: data.plan,
             decisions: data.decisions,
             checklist: data.checklist,
+            crafts: data.crafts,
             completed,
             total,
         }
@@ -182,6 +210,8 @@ struct FutureItem {
     claimed_by: Option<String>,
     status: FutureStatus,
     updates: Vec<FutureUpdate>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    crafts: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -254,6 +284,8 @@ pub(super) struct Snapshot<'a> {
     future: BTreeMap<&'a str, &'a FutureItem>,
     ready_steps: Vec<ReadyStep<'a>>,
     pending_plan_decisions: Vec<PendingDecision<'a>>,
+    can_edit_crafts: bool,
+    crafts: &'a BTreeMap<String, Craft>,
 }
 
 #[derive(Serialize)]
@@ -387,6 +419,28 @@ pub(super) enum Action {
     Answer {
         text: String,
     },
+    SaveCraft {
+        name: String,
+        description: String,
+        #[serde(default)]
+        tags: Vec<String>,
+        version: String,
+        body: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+    },
+    LinkCraft {
+        craft: String,
+        kind: CardKind,
+        id: String,
+        linked: bool,
+    },
+}
+
+/// Who may write crafts and link them to cards. Kept in one place so a
+/// per-Space role configuration can replace it without touching callers.
+pub(super) fn can_edit_crafts(role: Role) -> bool {
+    matches!(role, Role::Human | Role::Agent)
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -639,6 +693,7 @@ impl State {
                             milestones: vec![],
                             decisions: vec![],
                             checklist: Default::default(),
+                            crafts: vec![],
                         }
                         .into(),
                     );
@@ -760,6 +815,90 @@ impl State {
                         attribution,
                     )?;
                 }
+                Action::SaveCraft {
+                    name,
+                    description,
+                    tags,
+                    version,
+                    body,
+                    note,
+                } => {
+                    if !can_edit_crafts(member.role) {
+                        return Err(Error::Forbidden);
+                    }
+                    if !change.workstream.is_empty()
+                        || !valid_key(&name)
+                        || !valid_text(&description)
+                        || description.len() > 1024
+                        || tags.len() > 16
+                        || tags.iter().any(|tag| !valid_key(tag) || tag.len() > 32)
+                        || version.is_empty()
+                        || version.len() > 32
+                        || version.chars().any(|c| c.is_whitespace() || c.is_control())
+                        || body.trim().is_empty()
+                        || body.len() > MAX_CRAFT_BODY
+                        || note.as_deref().is_some_and(|note| !valid_text(note))
+                    {
+                        return Err(Error::Invalid);
+                    }
+                    let mut tags = tags;
+                    tags.sort();
+                    tags.dedup();
+                    let revision = CraftRevision {
+                        version: version.clone(),
+                        board_revision: change.revision + 1,
+                        note,
+                        attribution,
+                    };
+                    let craft = board.crafts.entry(name).or_insert_with(|| Craft {
+                        description: String::new(),
+                        tags: vec![],
+                        version: String::new(),
+                        body: String::new(),
+                        revisions: vec![],
+                    });
+                    craft.description = description.trim().into();
+                    craft.tags = tags;
+                    craft.version = version;
+                    craft.body = body;
+                    craft.revisions.push(revision);
+                }
+                Action::LinkCraft {
+                    craft,
+                    kind,
+                    id,
+                    linked,
+                } => {
+                    if !can_edit_crafts(member.role) {
+                        return Err(Error::Forbidden);
+                    }
+                    if !change.workstream.is_empty() {
+                        return Err(Error::Invalid);
+                    }
+                    if !board.crafts.contains_key(&craft) {
+                        return Err(Error::Missing);
+                    }
+                    let links = match kind {
+                        CardKind::Workstream => {
+                            &mut board.streams.get_mut(&id).ok_or(Error::Missing)?.crafts
+                        }
+                        CardKind::Idea => {
+                            &mut board.future.get_mut(&id).ok_or(Error::Missing)?.crafts
+                        }
+                    };
+                    let present = links.contains(&craft);
+                    if linked == present {
+                        return Err(Error::Conflict);
+                    }
+                    if linked {
+                        if links.len() >= 16 {
+                            return Err(Error::Invalid);
+                        }
+                        links.push(craft);
+                    } else {
+                        links.retain(|existing| existing != &craft);
+                    }
+                }
                 Action::Plan { change: plan } => {
                     let participants = self
                         .members
@@ -870,6 +1009,8 @@ impl State {
                         | Action::MoveItem { .. }
                         | Action::AddAgent { .. }
                         | Action::Future { .. }
+                        | Action::SaveCraft { .. }
+                        | Action::LinkCraft { .. }
                         | Action::Plan { .. } => {
                             unreachable!()
                         }
@@ -925,6 +1066,8 @@ impl State {
                 vec![]
             },
             revision: board.revision,
+            can_edit_crafts: can_edit_crafts(member.role),
+            crafts: &board.crafts,
             participants: self
                 .members
                 .iter()
@@ -1057,6 +1200,7 @@ fn apply_future(
                 claimed_by: None,
                 status: FutureStatus::Queued,
                 updates: Vec::new(),
+                crafts: Vec::new(),
             };
             record.update(note, attribution);
             items.insert(item, record);
@@ -1127,6 +1271,8 @@ fn apply_future(
     }
     Ok(())
 }
+
+pub(super) const MAX_CRAFT_BODY: usize = 32 * 1024;
 
 pub(super) fn valid_key(key: &str) -> bool {
     !key.is_empty()
