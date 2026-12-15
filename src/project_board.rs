@@ -306,6 +306,55 @@ fn needs_you(board: &Value, key: &NeedsYouKey) -> Value {
     })
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ItemFilter {
+    board: String,
+    #[serde(default)]
+    status: Vec<String>,
+    #[serde(default)]
+    owner: Option<String>,
+    #[serde(default)]
+    claimed_by: Option<String>,
+}
+
+fn list_items(board: &Value, filter: &ItemFilter) -> Value {
+    let viewer = board["viewer"].as_str().unwrap_or_default();
+    let resolve = |did: &str| -> Value {
+        match did {
+            "me" => json!(viewer),
+            "unassigned" => Value::Null,
+            did => json!(did),
+        }
+    };
+    let owner = filter.owner.as_deref().map(resolve);
+    let claimed = filter.claimed_by.as_deref().map(resolve);
+    let items: Vec<_> = board["future"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, item)| {
+            (filter.status.is_empty()
+                || filter
+                    .status
+                    .iter()
+                    .any(|status| item["status"] == status.as_str()))
+                && owner.as_ref().is_none_or(|owner| &item["owner"] == owner)
+                && claimed
+                    .as_ref()
+                    .is_none_or(|claimed| &item["claimed_by"] == claimed)
+        })
+        .map(|(id, item)| {
+            json!({
+                "id": id, "title": item["title"], "status": item["status"],
+                "owner": item["owner"], "claimed_by": item["claimed_by"],
+                "latest": item["updates"].as_array().and_then(|updates| updates.last()),
+            })
+        })
+        .collect();
+    json!({"board": filter.board, "revision": board["revision"], "items": items})
+}
+
 fn milestone_context(board: &Value, key: &MilestoneKey) -> Result<Value, Error> {
     let project = board["workstreams"]
         .get(&key.workstream)
@@ -384,6 +433,18 @@ impl<B: BoardAccess> ServerHandler for Mcp<B> {
                 "Poll one accessible board for your open assigned items, unfinished implementation steps, actionable steps, and pending decisions. Use list_boards to discover board IDs.",
                 json!({
                     "type":"object","properties":{"board":{"type":"string"}},"required":["board"],"additionalProperties":false
+                }),
+            ),
+            tool(
+                "list_items",
+                "List board items, optionally filtered by status (any of), owner (DID, \"me\" or \"unassigned\") and claimed_by (DID or \"me\"). Use owner \"unassigned\" with status [\"queued\"] to find work to claim.",
+                json!({
+                    "type":"object","properties":{
+                        "board":{"type":"string"},
+                        "status":{"type":"array","items":{"enum":["queued","in_progress","blocked","done"]}},
+                        "owner":{"type":"string"},
+                        "claimed_by":{"type":"string"}
+                    },"required":["board"],"additionalProperties":false
                 }),
             ),
             tool(
@@ -505,6 +566,13 @@ impl<B: BoardAccess> ServerHandler for Mcp<B> {
                             "pending_plan_decisions": board["pending_plan_decisions"],
                         })
                     })
+            }
+            "list_items" => {
+                let filter: ItemFilter = serde_json::from_value(input).map_err(invalid)?;
+                self.store
+                    .access(&self.token, &filter.board, None)
+                    .await
+                    .map(|board| list_items(&board, &filter))
             }
             "needs_you" => {
                 let key: NeedsYouKey = serde_json::from_value(input).map_err(invalid)?;
