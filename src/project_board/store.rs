@@ -250,6 +250,7 @@ pub(super) struct Snapshot<'a> {
     participants: Vec<Participant<'a>>,
     workstreams: BTreeMap<&'a str, &'a Workstream>,
     needs_me: Vec<&'a str>,
+    needs_you: Vec<Attention<'a>>,
     future: BTreeMap<&'a str, &'a FutureItem>,
     ready_steps: Vec<ReadyStep<'a>>,
     pending_plan_decisions: Vec<PendingDecision<'a>>,
@@ -260,6 +261,26 @@ struct ArchivedCard<'a> {
     kind: CardKind,
     id: &'a str,
     title: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Attention<'a> {
+    Ask {
+        agent: &'a str,
+        addressed_to: &'a str,
+        workstream: &'a str,
+        title: &'a str,
+        question: &'a str,
+        at: &'a str,
+    },
+    Blocked {
+        agent: &'a str,
+        item: &'a str,
+        title: &'a str,
+        note: Option<&'a str>,
+        at: Option<&'a str>,
+    },
 }
 
 #[derive(Serialize)]
@@ -937,6 +958,49 @@ impl State {
                 .iter()
                 .filter(|(_, stream)| !stream.archived)
                 .flat_map(|(id, stream)| stream.plan.pending(id, member))
+                .collect(),
+            needs_you: board
+                .streams
+                .iter()
+                .filter(|(_, stream)| !stream.archived)
+                .filter_map(|(id, stream)| {
+                    let decision = stream.decisions.last()?;
+                    decision.answer.is_none().then_some(Attention::Ask {
+                        agent: &decision.opened.author,
+                        addressed_to: &decision.addressed_to,
+                        workstream: id,
+                        title: &stream.title,
+                        question: &decision.question,
+                        at: &decision.opened.at,
+                    })
+                })
+                .chain(
+                    board
+                        .future
+                        .iter()
+                        .filter(|(_, item)| {
+                            !item.archived && matches!(item.status, FutureStatus::Blocked)
+                        })
+                        .filter_map(|(id, item)| {
+                            let owner = item.owner.as_deref()?;
+                            self.members
+                                .iter()
+                                .any(|candidate| {
+                                    candidate.did == owner
+                                        && matches!(candidate.role, Role::Agent | Role::FutureAgent)
+                                })
+                                .then(|| {
+                                    let last = item.updates.last();
+                                    Attention::Blocked {
+                                        agent: owner,
+                                        item: id,
+                                        title: &item.title,
+                                        note: last.map(|update| update.note.as_str()),
+                                        at: last.map(|update| update.attribution.at.as_str()),
+                                    }
+                                })
+                        }),
+                )
                 .collect(),
             needs_me: board
                 .streams

@@ -334,3 +334,76 @@ async fn agents_cannot_queue_items_for_other_participants() {
         Err(Error::Forbidden)
     );
 }
+
+#[tokio::test]
+async fn needs_you_groups_open_asks_and_blocked_agent_items() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("private");
+    Store::init(&path).unwrap();
+    let data: Value =
+        serde_json::from_slice(&std::fs::read(path.join("board.json")).unwrap()).unwrap();
+    let token = |index: usize| data["members"][index]["token"].as_str().unwrap();
+    let store = Store::open(&path).unwrap();
+    let apply = |value: Value| {
+        store
+            .access(
+                token(1),
+                "crate",
+                Some(serde_json::from_value(value).unwrap()),
+            )
+            .unwrap()
+    };
+    let added = apply(json!({
+        "revision": 1,
+        "operation": {"action": "future", "change": {
+            "kind": "add", "item": "attie-release", "title": "Cut Attie release", "note": "Queued."
+        }}
+    }));
+    let claimed = apply(json!({
+        "revision": added["revision"],
+        "operation": {"action": "future", "change": {
+            "kind": "claim", "item": "attie-release", "note": "Mine."
+        }}
+    }));
+    let blocked = apply(json!({
+        "revision": claimed["revision"],
+        "operation": {"action": "future", "change": {
+            "kind": "update", "item": "attie-release", "status": "blocked",
+            "note": "Need npm publish rights."
+        }}
+    }));
+    let agent = blocked["viewer"].as_str().unwrap();
+    let human = store.access(token(0), "crate", None).unwrap();
+    let entries = human["needs_you"].as_array().unwrap();
+    assert!(entries.iter().any(|entry| entry["kind"] == "ask"
+        && entry["workstream"] == "crate-api"
+        && entry["addressed_to"] == human["viewer"]));
+    assert!(entries.iter().any(|entry| entry["kind"] == "blocked"
+        && entry["item"] == "attie-release"
+        && entry["agent"] == agent
+        && entry["note"] == "Need npm publish rights."));
+
+    let grouped = needs_you(
+        &human,
+        &NeedsYouKey {
+            board: "crate".into(),
+            addressed_to: Some("me".into()),
+        },
+    );
+    let group = grouped["by_agent"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|group| group["agent"] == agent)
+        .unwrap();
+    assert_eq!(group["blocked"][0]["item"], "attie-release");
+    assert_eq!(grouped["by_human"][0]["human"], human["viewer"]);
+    let elsewhere = needs_you(
+        &human,
+        &NeedsYouKey {
+            board: "crate".into(),
+            addressed_to: Some("did:plc:nobody".into()),
+        },
+    );
+    assert_eq!(elsewhere["by_human"], json!([]));
+}
