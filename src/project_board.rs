@@ -345,7 +345,7 @@ impl<B: BoardAccess> ServerHandler for Mcp<B> {
             ),
             tool(
                 "update_board",
-                "Update plans, progress, timeline, checklist, decisions or future items. Use future/add with your own DID to capture an idea, then future/assign to hand an item you own to a board human for input. A human can assign an unowned item or one they own to any board participant. Use the current revision from read_board.",
+                "Update plans, progress, timeline, checklist, decisions or future items. Use future/add with no owner to queue unassigned work for any participant, or with your own DID to capture an idea. Use future/claim to take an unassigned item and future/unclaim to release one you own. Use future/assign to hand an item you own to a board human for input. A human can assign an unowned item or one they own to any board participant. Use the current revision from read_board.",
                 json!({
                     "type":"object","properties":{
                         "board":{"type":"string"},
@@ -360,7 +360,9 @@ impl<B: BoardAccess> ServerHandler for Mcp<B> {
                             {"type":"object","properties":{"action":{"const":"move_item"},"item":{"type":"string"},"status":{"enum":["queued","in_progress","blocked","done"]}},"required":["action","item","status"],"additionalProperties":false},
                             {"type":"object","properties":{"action":{"const":"set_profile"},"title":{"type":"string"},"icon":{"type":["string","null"]},"statuses":{"type":"object","additionalProperties":{"type":"object","properties":{"label":{"type":"string"},"color":{"enum":["gray","purple","red","green","blue","orange"]}},"required":["label","color"],"additionalProperties":false}}},"required":["action","title"],"additionalProperties":false},
                             {"type":"object","properties":{"action":{"const":"future"},"change":{"oneOf":[
-                                {"type":"object","properties":{"kind":{"const":"add"},"item":{"type":"string"},"title":{"type":"string"},"owner":{"type":"string"},"note":{"type":"string"}},"required":["kind","item","title","owner","note"],"additionalProperties":false},
+                                {"type":"object","properties":{"kind":{"const":"add"},"item":{"type":"string"},"title":{"type":"string"},"owner":{"type":["string","null"]},"note":{"type":"string"}},"required":["kind","item","title","note"],"additionalProperties":false},
+                                {"type":"object","properties":{"kind":{"const":"claim"},"item":{"type":"string"},"note":{"type":"string"}},"required":["kind","item","note"],"additionalProperties":false},
+                                {"type":"object","properties":{"kind":{"const":"unclaim"},"item":{"type":"string"},"note":{"type":"string"}},"required":["kind","item","note"],"additionalProperties":false},
                                 {"type":"object","properties":{"kind":{"const":"assign"},"item":{"type":"string"},"owner":{"type":"string"},"note":{"type":"string"}},"required":["kind","item","owner","note"],"additionalProperties":false},
                                 {"type":"object","properties":{"kind":{"const":"update"},"item":{"type":"string"},"status":{"enum":["queued","in_progress","blocked","done"]},"note":{"type":"string"}},"required":["kind","item","status","note"],"additionalProperties":false}
                             ]}},"required":["action","change"],"additionalProperties":false},
