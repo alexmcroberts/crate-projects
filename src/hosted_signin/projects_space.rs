@@ -6,11 +6,11 @@ use std::{
 use atproto_space::{RecordUri, SpaceUri};
 use atrium_xrpc::{InputDataOrBytes, OutputDataOrBytes, XrpcClient, XrpcRequest};
 use axum::http::Method;
-use serde::Serialize;
 use crate_projects::projects_invitation::{
     ACCEPTANCE_COLLECTION, INVITATION_COLLECTION, owner_invitation, verify_invitation,
 };
 use crate_projects::shared_sync::SharedSync;
+use serde::Serialize;
 
 use super::*;
 use crate::project_board::store::{
@@ -40,11 +40,14 @@ pub(super) struct ProjectsSpace {
     pds: String,
     pub(super) plc: Option<Url>,
     #[cfg(test)]
-    pub(super) fixture_records:
-        std::sync::Mutex<Option<Vec<crate_projects::shared::SharedRecord>>>,
+    pub(super) fixture_records: std::sync::Mutex<Option<Vec<crate_projects::shared::SharedRecord>>>,
     owner_policy: tokio::sync::Mutex<Option<(Instant, PolicyCheck)>>,
     pub(super) durable_policy: std::sync::OnceLock<PolicyCheck>,
+    saved_policy: Arc<std::sync::OnceLock<SavedPolicy>>,
 }
+
+/// Reattaches an owner's saved policy grant to a personal Space rebuilt after a restart.
+pub(super) type SavedPolicy = Arc<dyn Fn(&ProjectsSpace) + Send + Sync>;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -101,7 +104,7 @@ impl ProjectsSpace {
         if let Some(capability) = capability {
             sync = sync.with_projects_snapshot_ingress(capability)?;
         }
-        Self::new_with_transport(authority, key, pds, roster, plc, sync)
+        Self::new_with_transport(authority, key, pds, roster, plc, sync, Default::default())
     }
 
     fn new_with_transport(
@@ -111,6 +114,7 @@ impl ProjectsSpace {
         roster: BTreeMap<String, Profile>,
         plc: Option<Url>,
         sync: SharedSync,
+        saved_policy: Arc<std::sync::OnceLock<SavedPolicy>>,
     ) -> Result<Arc<Self>, String> {
         let space = SpaceUri::parse(&format!("at:space/{authority}/{SPACE_TYPE}/{key}"))
             .map_err(|_| "invalid Projects Space URI")?;
@@ -140,7 +144,12 @@ impl ProjectsSpace {
             fixture_records: Default::default(),
             owner_policy: Default::default(),
             durable_policy: Default::default(),
+            saved_policy,
         }))
+    }
+
+    pub(super) fn set_saved_policy(&self, restore: SavedPolicy) {
+        let _ = self.saved_policy.set(restore);
     }
 
     pub(super) fn sibling(
@@ -166,7 +175,15 @@ impl ProjectsSpace {
             )]),
             self.plc.clone(),
             self.sync.clone().without_projects_snapshot_ingress(),
+            self.saved_policy.clone(),
         )
+        .inspect(|space| {
+            if key.starts_with(ProjectGrant::OWNED_PREFIX)
+                && let Some(restore) = self.saved_policy.get()
+            {
+                restore(space);
+            }
+        })
     }
 
     // Owned Space grants are reconstructed for each request. Serialize their
@@ -621,8 +638,17 @@ impl ProjectGrant {
             return Err(BoardError::Forbidden);
         }
         if self.is_owner() {
-            let check = owner_policy_check(self.call.clone(), self.space.space.clone());
-            check().await?;
+            let mut check = owner_policy_check(self.call.clone(), self.space.space.clone());
+            if let Err(error) = check().await {
+                // Fall back to the saved grant so agents keep working.
+                let Some(saved) = self.space.durable_policy.get().cloned() else {
+                    return Err(error);
+                };
+                if saved().await.is_err() {
+                    return Err(error);
+                }
+                check = saved;
+            }
             *self.space.owner_policy.lock().await =
                 Some((Instant::now() + Duration::from_secs(1800), check));
         }
@@ -1301,6 +1327,80 @@ mod tests {
             let value = value.clone();
             Box::pin(async move { Ok(value) })
         })
+    }
+
+    #[tokio::test]
+    async fn saved_owner_policy_survives_a_simulated_restart() {
+        let key = "workspace-0123456789abcdef0123456789abcdef";
+        let restored = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        // A "process" is a configured Space plus the saved-policy hook that
+        // startup installs. Nothing in memory carries over between them.
+        let start_process = || {
+            let configured = ProjectsSpace::new(
+                authority(),
+                "projects",
+                "https://pds.example",
+                profile(Role::Human),
+            )
+            .unwrap();
+            let counter = restored.clone();
+            configured.set_saved_policy(Arc::new(move |space| {
+                counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let saved = policy(json!({"space":space.space.to_string(),
+                    "policy":{"$type":"com.atproto.memberspace.policy","publicRead":false,
+                    "publicWrite":false,"publishPolicy":false,"publishMembers":false}}));
+                let _ = space
+                    .durable_policy
+                    .set(owner_policy_check(saved, space.space.clone()));
+            }));
+            configured
+        };
+        let before = start_process();
+        let first = before
+            .sibling(authority(), key, "https://pds.example", "Owner".into())
+            .unwrap();
+        assert!(first.durable_policy.get().is_some());
+        drop((before, first));
+
+        let after = start_process();
+        let rebuilt = after
+            .sibling(authority(), key, "https://pds.example", "Owner".into())
+            .unwrap();
+        assert!(rebuilt.durable_policy.get().is_some());
+        assert_eq!(restored.load(std::sync::atomic::Ordering::Relaxed), 2);
+        assert!(
+            after
+                .sibling(
+                    authority(),
+                    "projects",
+                    "https://pds.example",
+                    "Owner".into()
+                )
+                .unwrap()
+                .durable_policy
+                .get()
+                .is_none()
+        );
+
+        // The owner's live session is gone after the restart; the saved grant answers.
+        let expired: Call = Arc::new(|_, _, _| Box::pin(async { Err(BoardError::OwnerRequired) }));
+        let owner = rebuilt
+            .bind_call(authority().into(), false, expired.clone())
+            .unwrap();
+        owner.activate_owner().await.unwrap();
+        assert!(rebuilt.owner_policy.lock().await.is_some());
+
+        // Without a saved grant the owner must still sign in.
+        let bare = after
+            .sibling(
+                authority(),
+                "projects",
+                "https://pds.example",
+                "Owner".into(),
+            )
+            .unwrap();
+        let owner = bare.bind_call(authority().into(), false, expired).unwrap();
+        assert_eq!(owner.activate_owner().await, Err(BoardError::OwnerRequired));
     }
 
     #[test]
